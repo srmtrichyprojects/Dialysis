@@ -1,0 +1,10 @@
+{
+  "description": "A clinical scheduling and patient management platform for healthcare teams, with role-based portals, calendar dashboards, patient forms, machine tracking, alerts and queries.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

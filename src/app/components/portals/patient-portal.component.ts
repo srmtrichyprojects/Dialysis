@@ -18,11 +18,12 @@ import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BrandLogoComponent } from '../shared/brand-logo.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component';
 
 @Component({
   selector: 'app-patient-passport',
   standalone: true,
-  imports: [BrandLogoComponent, IconComponent],
+  imports: [BrandLogoComponent, IconComponent, PatientQrDialogComponent],
   template: `
     <section class="mx-auto max-w-4xl overflow-hidden rounded-2xl border border-[#dac1c8] bg-white shadow-sm">
       <div class="bg-[#6B1D2F] px-5 py-4 text-white sm:px-6">
@@ -64,19 +65,41 @@ import { IconComponent } from '../shared/icon.component';
               {{ state.pt('Screened 20 Nov 2025', '20 நவம்பர் 2025 அன்று பரிசோதிக்கப்பட்டது') }}
             </p>
           </div>
-          <button type="button" [class]="primaryCls + ' w-full sm:w-auto'" (click)="downloadPassport()">
-            {{ state.pt('Download PDF', 'PDF பதிவிறக்கவும்') }}
-            <app-icon name="arrow" className="h-4 w-4" />
-          </button>
+          <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <button type="button" [class]="btnCls + ' w-full sm:w-auto'" (click)="qrOpen.set(true)">
+              <app-icon name="grid" className="h-4 w-4" />
+              {{ state.pt('Show QR', 'QR காண்பி') }}
+            </button>
+            <button type="button" [class]="primaryCls + ' w-full sm:w-auto'" (click)="downloadPassport()">
+              {{ state.pt('Download PDF', 'PDF பதிவிறக்கவும்') }}
+              <app-icon name="arrow" className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       </div>
     </section>
+
+    @if (qrOpen()) {
+      <app-patient-qr-dialog
+        [patientId]="profile.uhid"
+        [patientName]="profile.name"
+        [age]="profile.age"
+        [sex]="profile.sex"
+        [bloodGroup]="profile.blood"
+        [phone]="profile.phone"
+        [diagnosis]="profile.diagnosis"
+        [access]="profile.access"
+        (close)="qrOpen.set(false)"
+      />
+    }
   `,
 })
 export class PatientPassportComponent {
   readonly state = inject(DialysisStateService);
+  readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly profile = PATIENT_PROFILES[0];
+  readonly qrOpen = signal(false);
 
   readonly entries = computed<[string, string][]>(() => [
     [this.state.pt('Phone number', 'தொலைபேசி எண்'), this.profile.phone],
@@ -91,6 +114,7 @@ export class PatientPassportComponent {
   downloadPassport(): void {
     passportPDF();
   }
+
 }
 
 @Component({

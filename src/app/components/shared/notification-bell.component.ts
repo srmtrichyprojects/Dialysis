@@ -13,7 +13,7 @@ function resolveRoleNotices(state: DialysisStateService, extra: string[]): strin
       'நாளை காலை 07:00 மணிக்கு டயாலிசிஸ் அமர்வு உறுதிசெய்யப்பட்டது',
     ];
   }
-  return [...extra, ...ROLE_NOTICES[r]];
+  return [...state.editRequestNotices(), ...extra, ...ROLE_NOTICES[r]];
 }
 
 function countUnreadNotifications(state: DialysisStateService, notices: string[]): number {

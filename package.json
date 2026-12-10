@@ -6,7 +6,8 @@
     "start": "ng serve",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "dev": "ng serve --host 0.0.0.0 --port ${PORT:-8443}"
   },
   "prettier": {
     "printWidth": 100,

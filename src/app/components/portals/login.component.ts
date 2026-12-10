@@ -237,7 +237,7 @@ import { IconComponent } from '../shared/icon.component';
                   autocomplete="username"
                   [ngModel]="loginId()"
                   (ngModelChange)="loginId.set($event); loginError.set('')"
-                  class="h-[50px] w-full rounded-full border border-[#d4bec7] bg-white pl-11 pr-5 text-sm font-normal text-[#3b1623] shadow-[0_2px_6px_rgba(91,15,38,0.04)] outline-none transition placeholder:text-[#7c646e] focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea] motion-reduce:transition-none"
+                  class="h-[50px] w-full rounded-full border border-[#b99da8] bg-white pl-11 pr-5 text-sm font-normal text-[#3b1623] shadow-[0_2px_6px_rgba(91,15,38,0.04)] outline-none transition placeholder:text-[#7c646e]/50 focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea] motion-reduce:transition-none"
                   placeholder="Staff role or patient UHID"
                 />
               </div>
@@ -256,7 +256,7 @@ import { IconComponent } from '../shared/icon.component';
                 </label>
                 <button
                   type="button"
-                  (click)="forgotOpen.set(true)"
+                  (click)="openForgotPassword()"
                   class="text-xs font-semibold text-[#6B1D2F] underline underline-offset-4 hover:text-[#411522] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] rounded cursor-pointer"
                 >
                   Forgot password?
@@ -278,7 +278,7 @@ import { IconComponent } from '../shared/icon.component';
                   [ngModel]="loginPassword()"
                   (ngModelChange)="loginPassword.set($event); loginError.set('')"
                   [type]="showPassword() ? 'text' : 'password'"
-                  class="h-[50px] w-full rounded-full border border-[#d4bec7] bg-white pl-11 pr-12 text-sm text-[#3b1623] shadow-[0_2px_6px_rgba(91,15,38,0.04)] outline-none transition placeholder:text-[#7c646e] focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea] motion-reduce:transition-none"
+                  class="h-[50px] w-full rounded-full border border-[#b99da8] bg-white pl-11 pr-12 text-sm text-[#3b1623] shadow-[0_2px_6px_rgba(91,15,38,0.04)] outline-none transition placeholder:text-[#7c646e]/50 focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea] motion-reduce:transition-none"
                   placeholder="Password or 10-digit mobile number"
                 />
                 <button
@@ -313,15 +313,102 @@ import { IconComponent } from '../shared/icon.component';
       </div>
 
       @if (forgotOpen()) {
-        <app-dialog title="Forgot password" (close)="forgotOpen.set(false)">
-          <div class="space-y-5 text-sm leading-6 text-slate-700">
-            <p>For staff access, contact your hospital administrator for password assistance.</p>
-            <p>Patients can sign in using their UHID and registered 10-digit mobile number.</p>
-            <p>This preview does not send reset links or change account passwords.</p>
-            <button type="button" [class]="primaryCls + ' w-full'" (click)="forgotOpen.set(false)">
-              Back to sign in
-            </button>
-          </div>
+        <app-dialog title="Forgot password" (close)="closeForgotPassword()">
+          @if (forgotStep() === 'email') {
+            <form class="space-y-5" (submit)="requestOtp($event)">
+              <div class="rounded-2xl border border-[#ead8df] bg-[#fcf6f8] p-4">
+                <div class="flex gap-3">
+                  <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#6B1D2F] shadow-sm">
+                    <app-icon name="mail" className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h3 class="font-semibold text-[#471c2b]">Verify your registered email</h3>
+                    <p class="mt-1 text-sm leading-5 text-slate-600">
+                      Enter the email address registered with your hospital account.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="space-y-2">
+                <input
+                  id="forgot-email"
+                  name="forgotEmail"
+                  type="email"
+                  required
+                  autocomplete="email"
+                  [ngModel]="forgotEmail()"
+                  (ngModelChange)="forgotEmail.set($event); forgotError.set('')"
+                  placeholder="name@hospital.com"
+                  class="h-12 w-full rounded-xl border border-slate-400 bg-white px-4 text-sm text-slate-900 outline-none transition placeholder:text-slate-400/50 focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea]"
+                />
+                @if (forgotError()) {
+                  <p role="alert" class="text-sm font-medium text-red-700">{{ forgotError() }}</p>
+                }
+              </div>
+
+              <button type="submit" [class]="primaryCls + ' w-full justify-center'">
+                Send OTP
+                <app-icon name="arrow" className="h-4 w-4" />
+              </button>
+            </form>
+          } @else if (forgotStep() === 'otp') {
+            <form class="space-y-5" (submit)="verifyOtp($event)">
+              <div>
+                <h3 class="font-semibold text-[#471c2b]">Enter verification code</h3>
+                <p class="mt-2 text-sm leading-6 text-slate-600">
+                  A six-digit OTP was sent to <span class="font-semibold text-slate-800">{{ forgotEmail() }}</span>.
+                </p>
+              </div>
+
+              <div class="space-y-2">
+                <label for="forgot-otp" class="text-sm font-semibold text-[#471c2b]">One-time password</label>
+                <input
+                  id="forgot-otp"
+                  name="forgotOtp"
+                  type="text"
+                  required
+                  inputmode="numeric"
+                  autocomplete="one-time-code"
+                  maxlength="6"
+                  [ngModel]="forgotOtp()"
+                  (ngModelChange)="updateForgotOtp($event)"
+                  placeholder="Enter 6-digit OTP"
+                  class="h-14 w-full rounded-xl border border-slate-400 bg-white px-4 text-center text-xl font-semibold tracking-[0.35em] text-slate-900 outline-none transition placeholder:text-sm placeholder:font-normal placeholder:tracking-normal placeholder:text-slate-400/50 focus:border-[#8c2d49] focus:ring-4 focus:ring-[#f4e4ea]"
+                />
+                @if (forgotError()) {
+                  <p role="alert" class="text-sm font-medium text-red-700">{{ forgotError() }}</p>
+                }
+              </div>
+
+              <button type="submit" [class]="primaryCls + ' w-full justify-center'">
+                Verify OTP
+              </button>
+              <div class="flex flex-wrap items-center justify-between gap-3 text-sm">
+                <button type="button" class="font-semibold text-[#6B1D2F] hover:underline cursor-pointer" (click)="forgotStep.set('email'); forgotError.set('')">
+                  Change email
+                </button>
+                <button type="button" class="font-semibold text-[#6B1D2F] hover:underline cursor-pointer" (click)="resendOtp()">
+                  Resend OTP
+                </button>
+              </div>
+            </form>
+          } @else {
+            <div class="space-y-5 text-center">
+              <span class="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-emerald-700">
+                <app-icon name="check" className="h-7 w-7" />
+              </span>
+              <div>
+                <h3 class="text-lg font-semibold text-slate-900">Email verified</h3>
+                <p class="mt-2 text-sm leading-6 text-slate-600">
+                  Your identity has been verified. You can now continue with password recovery.
+                </p>
+              </div>
+              <button type="button" [class]="primaryCls + ' w-full justify-center'" (click)="closeForgotPassword()">
+                Back to sign in
+              </button>
+            </div>
+          }
         </app-dialog>
       }
     </div>
@@ -335,7 +422,57 @@ export class LoginComponent {
   readonly showPassword = signal(false);
   readonly loginError = signal('');
   readonly forgotOpen = signal(false);
+  readonly forgotStep = signal<'email' | 'otp' | 'verified'>('email');
+  readonly forgotEmail = signal('');
+  readonly forgotOtp = signal('');
+  readonly forgotError = signal('');
   readonly primaryCls = PRIMARY_CLS;
+
+  openForgotPassword(): void {
+    this.forgotStep.set('email');
+    this.forgotEmail.set('');
+    this.forgotOtp.set('');
+    this.forgotError.set('');
+    this.forgotOpen.set(true);
+  }
+
+  closeForgotPassword(): void {
+    this.forgotOpen.set(false);
+    this.forgotError.set('');
+  }
+
+  requestOtp(event: Event): void {
+    event.preventDefault();
+    const email = this.forgotEmail().trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      this.forgotError.set('Enter a valid registered email address.');
+      return;
+    }
+    this.forgotEmail.set(email);
+    this.forgotOtp.set('');
+    this.forgotError.set('');
+    this.forgotStep.set('otp');
+  }
+
+  updateForgotOtp(value: string): void {
+    this.forgotOtp.set(value.replace(/\D/g, '').slice(0, 6));
+    this.forgotError.set('');
+  }
+
+  verifyOtp(event: Event): void {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(this.forgotOtp())) {
+      this.forgotError.set('Enter the six-digit OTP sent to your registered email.');
+      return;
+    }
+    this.forgotError.set('');
+    this.forgotStep.set('verified');
+  }
+
+  resendOtp(): void {
+    this.forgotOtp.set('');
+    this.forgotError.set('');
+  }
 
   submit(event: Event): void {
     event.preventDefault();

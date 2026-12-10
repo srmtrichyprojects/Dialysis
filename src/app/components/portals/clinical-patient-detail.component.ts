@@ -7,6 +7,7 @@ import {
   CLINICAL_SEEDS,
   ClinicalRecord,
   DoctorFormData,
+  FormEditRequest,
   GREEN_CLS,
   INPUT_CLS,
   INVESTIGATION_TESTS,
@@ -34,6 +35,7 @@ import { ClinicalStatusComponent } from '../shared/badge.component';
 import { ClinicalSchedulingModalComponent } from '../shared/clean-scheduling-calendar.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component';
 import { DoctorPatientFormComponent } from './doctor-patient-form.component';
 import { NursePatientFormComponent } from './nurse-patient-form.component';
 import { TechnicianPatientFormComponent } from './technician-patient-form.component';
@@ -50,13 +52,32 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
     DoctorPatientFormComponent,
     NursePatientFormComponent,
     TechnicianPatientFormComponent,
+    PatientQrDialogComponent,
     SafeUrlPipe,
   ],
   template: `
     <div class="space-y-5">
-      <button type="button" [class]="btnCls" (click)="back.emit()">
-        <app-icon name="chevron" />Back to Patient List
-      </button>
+      <div class="flex items-center justify-between gap-3">
+        <button
+          type="button"
+          aria-label="Back to Patient List"
+          title="Back to Patient List"
+          [class]="btnCls + ' w-11 px-0!'"
+          (click)="back.emit()"
+        >
+          <app-icon name="chevron" />
+        </button>
+        @if (isNurse() || isDoctor() || isTechnician()) {
+          <div class="flex items-center gap-2">
+            <button type="button" [class]="btnCls" (click)="qrOpen.set(true)">
+              <app-icon name="grid" className="h-4 w-4" />Show QR
+            </button>
+            <button type="button" [class]="primaryCls" (click)="tab.set(5)">
+              Open Form<app-icon name="arrow" className="h-4 w-4" />
+            </button>
+          </div>
+        }
+      </div>
 
       @if (!isDemographicsValid()) {
         <section class="rounded-xl border border-amber-300 bg-amber-50 p-4">
@@ -112,25 +133,50 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
       @if (criticalAlertText() || patient().complication) {
         <section
           aria-label="Highlighted critical alert and complications"
-          class="flex flex-wrap items-start justify-between gap-3 rounded-xl border border-red-300 bg-red-50 p-4 text-red-800"
+          class="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-red-700 bg-red-100 px-3 py-2.5 text-red-950 shadow-sm"
         >
-          <div class="flex min-w-0 flex-1 gap-3">
-            <app-icon name="shield" className="mt-0.5 h-5 w-5" />
+          <div class="flex min-w-0 flex-1 items-start gap-2">
+            <app-icon name="shield" className="mt-0.5 h-4 w-4" />
             <div class="min-w-0">
-              <h3 class="font-semibold">Critical alert and complications</h3>
+              <h3 class="text-xs font-bold uppercase tracking-wide">Critical alert</h3>
               @if (criticalAlertText()) {
-                <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6">
-                  <strong>Alert:</strong> {{ criticalAlertText() }}
+                <p class="mt-0.5 whitespace-pre-wrap break-words text-sm leading-5">
+                  {{ criticalAlertText() }}
                 </p>
               }
               @if (patient().complication) {
-                <p class="mt-1 whitespace-pre-wrap break-words text-sm leading-6">
+                <p class="mt-0.5 whitespace-pre-wrap break-words text-xs leading-5">
                   <strong>Complications:</strong> {{ patient().complication }}
                 </p>
               }
             </div>
           </div>
-          <button type="button" [class]="btnCls" (click)="tab.set(4)">{{ isDoctor() ? 'Edit' : 'View' }}</button>
+          <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="tab.set(4)">{{ isDoctor() ? 'Edit' : 'View' }}</button>
+        </section>
+      }
+
+      @if ((isDoctor() || role() === 'Admin') && pendingEditRequests().length) {
+        <section class="rounded-xl border-2 border-amber-500 bg-amber-50 p-4">
+          <h3 class="font-semibold text-amber-950">Form edit requests</h3>
+          <div class="mt-3 space-y-3">
+            @for (request of pendingEditRequests(); track request.kind) {
+              <article class="rounded-xl border border-amber-300 bg-white p-4">
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p class="font-semibold">{{ request.label }}</p>
+                    <p class="mt-1 text-sm text-slate-700">{{ request.data.reason }}</p>
+                    <p class="mt-2 text-xs text-slate-600">
+                      Requested by {{ request.data.requestedBy }} · {{ formatDate(request.data.requestedAt) }}
+                    </p>
+                  </div>
+                  <div class="flex gap-2">
+                    <button type="button" [class]="btnCls" (click)="reviewEditRequest(request.kind, false)">Reject</button>
+                    <button type="button" [class]="greenCls" (click)="reviewEditRequest(request.kind, true)">Approve</button>
+                  </div>
+                </div>
+              </article>
+            }
+          </div>
         </section>
       }
 
@@ -170,6 +216,17 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
               </div>
             }
           </dl>
+          <div class="mt-5 border-t border-slate-200 pt-4">
+            <h4 class="text-sm font-semibold text-slate-800">Viral status</h4>
+            <dl class="mt-3 grid gap-2 sm:grid-cols-3">
+              @for (viral of viralStatuses(); track viral.label) {
+                <div class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2.5">
+                  <dt class="text-sm font-medium text-slate-700">{{ viral.label }}</dt>
+                  <dd [class]="viralStatusCls(viral.value)">{{ viral.value }}</dd>
+                </div>
+              }
+            </dl>
+          </div>
         </section>
 
         @if (isDoctor()) {
@@ -186,34 +243,6 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
             </label>
             <button type="submit" [class]="primaryCls">Save Diagnosis</button>
           </form>
-        }
-
-        @if (isNurse()) {
-          <section [class]="cardCls + ' border-[#e6cdd5] bg-[#fbf5f7]'">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 class="text-lg font-semibold">Form</h3>
-                <p class="mt-1 text-sm text-slate-700">
-                  @if (patient().nurseForm?.status === 'submitted') {
-                    Submitted
-                    @if (patient().nurseForm?.submittedAt) {
-                      · {{ formatDate(patient().nurseForm!.submittedAt!) }}
-                    }
-                  } @else if (patient().nurseForm?.lastSavedAt) {
-                    Saved · {{ formatDate(patient().nurseForm!.lastSavedAt!) }}
-                  } @else {
-                    Complete nursing pre-dialysis, intradialytic, post-dialysis, and longitudinal documentation.
-                  }
-                </p>
-              </div>
-              <div class="flex flex-wrap gap-2">
-                <button type="button" [class]="btnCls" (click)="tab.set(1)">Enter Vitals</button>
-                <button type="button" [class]="primaryCls" (click)="tab.set(5)">
-                  {{ patient().nurseForm?.status === 'submitted' ? 'View Submitted Form' : 'Open Form' }}
-                </button>
-              </div>
-            </div>
-          </section>
         }
 
         @if (isDoctor() || role() === 'OPD') {
@@ -551,13 +580,12 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
                       <td class="px-2 py-3">
                         @if (patient().uploads[test]?.orderId) {
                           <span>{{ patient().uploads[test].orderId }}</span>
-                        } @else if (role() === 'OPD') {
+                        } @else if (role() === 'OPD' || isNurse()) {
                           <input
                             [attr.aria-label]="test + ' Order ID'"
                             inputmode="numeric"
                             maxlength="2"
                             pattern="[0-9]{1,2}"
-                            placeholder="1–2 digits"
                             [ngModel]="orderIds()[test] || ''"
                             (ngModelChange)="setOrderIdInput(test, $event)"
                             (blur)="blurOrderId(test)"
@@ -622,6 +650,17 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
       @if (tab() === 3) {
         <section [class]="cardCls">
           <h3 class="mb-4 text-lg font-semibold">Machine Pool Assignment &amp; Doctor Clearance</h3>
+          <div class="mb-4 rounded-xl border border-slate-300 bg-slate-50 p-4">
+            <h4 class="text-sm font-semibold text-slate-900">Important viral status</h4>
+            <dl class="mt-3 space-y-2">
+              @for (viral of viralStatuses(); track viral.label) {
+                <div class="flex items-center justify-between gap-4 border-b border-slate-200 pb-2 last:border-0 last:pb-0">
+                  <dt class="text-sm font-medium text-slate-700">{{ viral.label }}</dt>
+                  <dd [class]="viralStatusCls(viral.value)">{{ viral.value }}</dd>
+                </div>
+              }
+            </dl>
+          </div>
           @if (canClear()) {
             <form class="space-y-4" (submit)="submitClearance($event)">
               <div class="grid gap-4 lg:grid-cols-3">
@@ -730,6 +769,14 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
         </section>
       }
 
+      @if (hasNextSection()) {
+        <div class="flex justify-end">
+          <button type="button" [class]="primaryCls" (click)="openNextSection()">
+            Next<app-icon name="arrow" className="h-4 w-4" />
+          </button>
+        </div>
+      }
+
       <!-- Tab 4: Critical alert and complications -->
       @if (tab() === 4) {
         <section [class]="panelCls + ' space-y-4 p-4 md:p-5'" aria-label="Critical alert and complications">
@@ -822,7 +869,7 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
               <div>
                 <h4 class="mb-2 text-sm font-semibold">Critical alert</h4>
                 @if (criticalAlertText()) {
-                  <p class="whitespace-pre-wrap rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium leading-6 text-red-800">
+                  <p class="whitespace-pre-wrap rounded-lg border-2 border-red-700 bg-red-100 p-4 text-sm font-semibold leading-6 text-red-950 shadow-sm">
                     {{ criticalAlertText() }}
                   </p>
                 } @else {
@@ -979,6 +1026,20 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
           }
         </app-dialog>
       }
+
+      @if (qrOpen()) {
+        <app-patient-qr-dialog
+          [patientId]="patient().uhid || patient().id"
+          [patientName]="patient().name"
+          [age]="patient().age"
+          [sex]="patient().sex"
+          [bloodGroup]="patient().blood"
+          [phone]="patient().phone"
+          [diagnosis]="patient().diagnosis"
+          [access]="patient().access"
+          (close)="qrOpen.set(false)"
+        />
+      }
     </div>
   `,
 })
@@ -995,6 +1056,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly initialTab = input<number>(0);
 
   readonly tab = signal(0);
+  readonly qrOpen = signal(false);
   readonly scheduling = signal(false);
   readonly correctedAge = signal('');
   readonly correctedSex = signal('');
@@ -1072,7 +1134,10 @@ export class ClinicalPatientDetailComponent implements OnInit {
   canEditVitals = () => (this.isDoctor() && !this.isVitalsValid()) || this.isNurse();
   canEditAccess = () => this.isDoctor() || this.role() === 'OPD' || this.isNurse();
   canPrescribe = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && this.patient().status === 'New Consultation';
-  canUpload = () => this.role() === 'OPD' && this.patient().pathway !== 'Emergency' && this.patient().status === 'Awaiting Reports';
+  canUpload = () =>
+    (this.role() === 'OPD' || this.isNurse()) &&
+    this.patient().pathway !== 'Emergency' &&
+    this.patient().status === 'Awaiting Reports';
   canClear = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && ['Awaiting Reports', 'Reports Uploaded'].includes(this.patient().status);
 
   prescribed = () => prescribedClinical(this.patient());
@@ -1085,6 +1150,24 @@ export class ClinicalPatientDetailComponent implements OnInit {
   };
   criticalAlertText = () => patientCriticalAlert(this.patient());
   idwg = () => Number(this.vitals().arrival) - Number(this.vitals().dry);
+  viralStatuses = computed(() =>
+    this.screeningKeys.map(label => ({
+      label,
+      value: this.patient().screening[label] || 'Pending',
+    }))
+  );
+
+  pendingEditRequests = computed(() => {
+    const p = this.patient();
+    const requests: { kind: 'nurse' | 'technician'; label: string; data: FormEditRequest }[] = [];
+    if (p.nurseForm?.editRequest?.status === 'pending') {
+      requests.push({ kind: 'nurse', label: 'Nursing Clinical Form', data: p.nurseForm.editRequest });
+    }
+    if (p.technicianForm?.editRequest?.status === 'pending') {
+      requests.push({ kind: 'technician', label: 'Technician Clinical Form', data: p.technicianForm.editRequest });
+    }
+    return requests;
+  });
 
   computedPool = computed(() => {
     const scr = this.screening();
@@ -1157,7 +1240,6 @@ export class ClinicalPatientDetailComponent implements OnInit {
       { label: 'Blood group', value: p.blood },
       { label: 'Access type', value: p.access },
       { label: 'Clearance', value: machinePoolName(p.pool) || 'Awaiting Doctor clearance' },
-      { label: 'Viral status', value: Object.entries(p.screening).map(([t, v]) => `${t}: ${v}`).join(' · ') },
       { label: 'Diagnosis', value: p.diagnosis || 'Awaiting Doctor diagnosis' },
       { label: 'Complications', value: p.complication || (p.criticalAlertUpdatedAt ? 'No complications' : 'Not assessed') },
     ];
@@ -1251,6 +1333,62 @@ export class ClinicalPatientDetailComponent implements OnInit {
   });
 
   formatDate = (iso: string) => new Date(iso).toLocaleString();
+
+  viralStatusCls(value: string): string {
+    const base = 'inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ';
+    if (value === 'Negative') return base + 'border-emerald-300 bg-emerald-100 text-emerald-900';
+    if (value === 'Positive') return base + 'border-red-400 bg-red-100 text-red-900';
+    return base + 'border-amber-300 bg-amber-100 text-amber-900';
+  }
+
+  openNextSection(): void {
+    const hiddenForEmergency = this.patient().pathway === 'Emergency' ? new Set([2]) : new Set<number>();
+    for (let next = this.tab() + 1; next < this.tabs.length; next += 1) {
+      if (hiddenForEmergency.has(next)) continue;
+      if (next === 5 && !(this.isNurse() || this.isDoctor() || this.isTechnician())) continue;
+      this.tab.set(next);
+      return;
+    }
+  }
+
+  hasNextSection(): boolean {
+    if (this.tab() >= this.tabs.length - 1) return false;
+    if (this.tab() < 4) return true;
+    return this.isNurse() || this.isDoctor() || this.isTechnician();
+  }
+
+  reviewEditRequest(kind: 'nurse' | 'technician', approved: boolean): void {
+    const p = this.patient();
+    const now = new Date().toISOString();
+    const reviewer = this.role() === 'Admin' ? 'Admin' : p.doctor || 'Doctor';
+    if (kind === 'nurse' && p.nurseForm?.editRequest) {
+      const nurseForm: NurseFormData = {
+        ...p.nurseForm,
+        status: approved ? 'draft' : 'submitted',
+        editRequest: {
+          ...p.nurseForm.editRequest,
+          status: approved ? 'approved' : 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+        },
+      };
+      this.updateRecord.emit({ ...p, nurseForm });
+    }
+    if (kind === 'technician' && p.technicianForm?.editRequest) {
+      const technicianForm: TechnicianFormData = {
+        ...p.technicianForm,
+        status: approved ? 'draft' : 'submitted',
+        editRequest: {
+          ...p.technicianForm.editRequest,
+          status: approved ? 'approved' : 'rejected',
+          reviewedBy: reviewer,
+          reviewedAt: now,
+        },
+      };
+      this.updateRecord.emit({ ...p, technicianForm });
+    }
+    this.message.set(`Edit request ${approved ? 'approved' : 'rejected'}.`);
+  }
 
   save(changes: Partial<ClinicalRecord>, msg: string): void {
     if (this.isReadOnly()) return;

@@ -107,6 +107,9 @@ function buildInitialDoctorForm(
     }
     if (existing.status !== 'submitted') {
       cloned.hcvChronology = mergeHcvRows(cloned.hcvChronology, lisRows);
+      if (!cloned.d3SpecialistNameSignature) {
+        cloned.d3SpecialistNameSignature = patient.doctor || 'Dr. Meera Raman';
+      }
     }
     return cloned;
   }
@@ -135,7 +138,7 @@ function buildInitialDoctorForm(
     d3ReviewDate: '',
     d3FindingsInfectionStatus: '',
     d3SpecificInstructionNextDue: '',
-    d3SpecialistNameSignature: '',
+    d3SpecialistNameSignature: patient.doctor || 'Dr. Meera Raman',
   };
 }
 
@@ -1266,11 +1269,11 @@ export class DoctorPatientFormComponent {
   readonly iconAddBtnCls = ICON_ADD_BTN_CLS;
   readonly iconRemoveBtnCls = ICON_REMOVE_BTN_CLS;
   readonly lockedInputCls =
-    'min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-100';
+    'min-h-11 w-full min-w-0 rounded-xl border border-slate-400 bg-slate-50 px-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-400/50 disabled:cursor-not-allowed disabled:opacity-100';
   readonly cellCls =
     'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600';
   readonly lockedCellCls =
-    'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm font-medium text-slate-700 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-100';
+    'min-h-10 w-full min-w-0 rounded-lg border border-slate-400 bg-slate-50 px-2.5 py-1.5 text-sm font-medium text-slate-700 placeholder:text-slate-400/50 disabled:cursor-not-allowed disabled:opacity-100';
   readonly cellAreaCls =
     'min-h-16 w-full min-w-0 resize-y rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-600';
 

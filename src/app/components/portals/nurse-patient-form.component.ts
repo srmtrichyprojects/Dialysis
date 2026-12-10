@@ -193,6 +193,11 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                 }
               </p>
             }
+            @if (form().editRequest?.status === 'rejected') {
+              <p class="mt-2 text-sm font-semibold text-red-800">
+                Edit request rejected by {{ form().editRequest?.reviewedBy || 'Doctor / Admin' }}.
+              </p>
+            }
           </div>
 
           @if (!isFrozen()) {
@@ -225,6 +230,16 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
                   <span class="relative inline-flex h-3 w-3 rounded-full border-2 border-white bg-emerald-500"></span>
                 </span>
               }
+            </button>
+          } @else {
+            <button
+              type="button"
+              [class]="btnCls"
+              [disabled]="form().editRequest?.status === 'pending'"
+              (click)="editRequestOpen.set(true)"
+            >
+              <app-icon name="log" className="h-4 w-4" />
+              {{ form().editRequest?.status === 'pending' ? 'Edit Requested' : 'Request Edit' }}
             </button>
           }
         </div>
@@ -1574,6 +1589,31 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
           </div>
         </app-dialog>
       }
+
+      @if (editRequestOpen() && isFrozen()) {
+        <app-dialog title="Request form edit" (close)="editRequestOpen.set(false)">
+          <form class="space-y-4" (submit)="submitEditRequest($event)">
+            <p class="text-sm leading-6 text-slate-700">
+              Explain why this submitted Nursing Clinical Form needs to be reopened. The request will be sent to the Doctor and Admin for review.
+            </p>
+            <label class="grid gap-2 text-sm font-medium text-slate-700">
+              Reason for edit *
+              <textarea
+                required
+                maxlength="500"
+                [ngModel]="editRequestReason()"
+                (ngModelChange)="editRequestReason.set($event)"
+                name="nurseEditReason"
+                [class]="inputCls + ' min-h-28 py-3'"
+              ></textarea>
+            </label>
+            <div class="flex justify-end gap-2">
+              <button type="button" [class]="btnCls" (click)="editRequestOpen.set(false)">Cancel</button>
+              <button type="submit" [class]="primaryCls" [disabled]="!editRequestReason().trim()">Send Request</button>
+            </div>
+          </form>
+        </app-dialog>
+      }
     </div>
   `,
 })
@@ -1633,6 +1673,8 @@ export class NursePatientFormComponent {
 
   readonly activeSection = signal<SectionId>('autofetch');
   readonly confirmSubmitOpen = signal(false);
+  readonly editRequestOpen = signal(false);
+  readonly editRequestReason = signal('');
   readonly flagEditorOpen = signal(false);
   readonly flagDraftComment = signal('');
   readonly statusMessage = signal('');
@@ -1651,9 +1693,9 @@ export class NursePatientFormComponent {
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
   readonly lockedInputCls =
-    'min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-500 disabled:cursor-not-allowed disabled:opacity-100';
+    'min-h-11 w-full min-w-0 rounded-xl border border-slate-400 bg-slate-50 px-3.5 text-sm font-medium text-slate-800 placeholder:text-slate-400/50 disabled:cursor-not-allowed disabled:opacity-100';
   readonly cellCls =
-    'min-h-10 w-full min-w-0 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600';
+    'min-h-10 w-full min-w-0 rounded-lg border border-slate-400 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none placeholder:text-slate-400/50 focus:border-[#8a4057] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600';
 
   readonly isFrozen = computed(() => this.patient().nurseForm?.status === 'submitted' || this.form().status === 'submitted');
   readonly currentStepIndex = computed(() => Math.max(0, this.sections.findIndex(s => s.id === this.activeSection())));
@@ -2253,5 +2295,26 @@ export class NursePatientFormComponent {
     this.saveForm.emit(payload);
     this.statusError.set(false);
     this.statusMessage.set('Form submitted and locked.');
+  }
+
+  submitEditRequest(event: Event): void {
+    event.preventDefault();
+    const reason = this.editRequestReason().trim();
+    if (!this.isFrozen() || !reason) return;
+    const payload: NurseFormData = {
+      ...cloneForm(this.form()),
+      editRequest: {
+        status: 'pending',
+        reason,
+        requestedBy: `${this.nurseName()} (Nurse)`,
+        requestedAt: new Date().toISOString(),
+      },
+    };
+    this.form.set(payload);
+    this.saveForm.emit(payload);
+    this.editRequestOpen.set(false);
+    this.editRequestReason.set('');
+    this.statusError.set(false);
+    this.statusMessage.set('Edit request sent to the Doctor and Admin.');
   }
 }

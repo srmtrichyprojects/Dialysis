@@ -241,6 +241,25 @@ export class DialysisStateService {
       .sort((a, b) => b.time.localeCompare(a.time));
   });
 
+  readonly editRequestNotices = computed<string[]>(() => {
+    const role = this.role();
+    if (role !== 'Doctor' && role !== 'Admin') return [];
+    return this.clinicalRecords().flatMap(patient => {
+      const notices: string[] = [];
+      if (patient.nurseForm?.editRequest?.status === 'pending') {
+        notices.push(
+          `Nursing form edit request · ${patient.name} (${patient.uhid || patient.id}) · ${patient.nurseForm.editRequest.reason}`
+        );
+      }
+      if (patient.technicianForm?.editRequest?.status === 'pending') {
+        notices.push(
+          `Technician form edit request · ${patient.name} (${patient.uhid || patient.id}) · ${patient.technicianForm.editRequest.reason}`
+        );
+      }
+      return notices;
+    });
+  });
+
   private toastTimer?: ReturnType<typeof setTimeout>;
   private countdownTimer?: ReturnType<typeof setInterval>;
   private lastClinicalRaw = '';
@@ -856,8 +875,12 @@ export class DialysisStateService {
       ? new Date(matchedEv.submittedAt).toLocaleString()
       : seed?.time || '';
 
-    const verifierName = verifiedMsg?.authorName || '';
-    const verifierSign = verifiedMsg ? `${verifiedMsg.authorName} (${verifiedMsg.authorId})` : '';
+    const verifierName = verifiedMsg?.authorName || machine.technician || '';
+    const verifierSign = verifiedMsg
+      ? `${verifiedMsg.authorName} (${verifiedMsg.authorId})`
+      : machine.technician
+        ? `${machine.technician} · Auto-fetched`
+        : '';
     const clearanceDateTime = verifiedMsg?.createdAt ? new Date(verifiedMsg.createdAt).toLocaleString() : '';
 
     const previousCleaningLogSummary = [afterUseCleaningLogId, releaseStatus].filter(Boolean).join(' · ');

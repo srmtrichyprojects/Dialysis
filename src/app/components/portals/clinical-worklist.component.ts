@@ -391,7 +391,7 @@ export class ClinicalIntakeComponent {
               [class]="
                 'border-t align-middle ' +
                 (hasConcern(p)
-                  ? 'border-red-200 bg-red-50'
+                  ? 'border-red-600 bg-red-100 text-red-950'
                   : showFormStatus() && p.nurseForm?.flagged
                     ? 'border-amber-200 bg-amber-50/40'
                     : 'border-slate-100')
@@ -580,7 +580,7 @@ export class OpdActionTableComponent {
                 </thead>
                 <tbody>
                   @for (p of visible(); track p.id) {
-                    <tr [class]="'border-t align-middle ' + (hasConcern(p) ? 'border-red-200 bg-red-50' : 'border-slate-100')">
+                    <tr [class]="'border-t align-middle ' + (hasConcern(p) ? 'border-red-600 bg-red-100 text-red-950' : 'border-slate-100')">
                       <td class="px-2 py-3">
                         <a
                           [href]="'#patient-' + p.id"

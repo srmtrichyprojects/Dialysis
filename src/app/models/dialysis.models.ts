@@ -356,6 +356,16 @@ export interface NurseFormData {
   // Section 7: E2 Missed Dialysis Deviations & E3 CAPA Linkage
   attendanceDeviations: AttendanceDeviationRow[];
   capaLinkage: CapaLinkageRow[];
+  editRequest?: FormEditRequest;
+}
+
+export interface FormEditRequest {
+  status: 'pending' | 'approved' | 'rejected';
+  reason: string;
+  requestedBy: string;
+  requestedAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
 }
 
 export type DoctorShiftCode = 'M' | 'A' | 'E';
@@ -498,6 +508,7 @@ export interface TechnicianFormData {
   preUseChecks: TechnicianPreUseCheckRow[];
   // Section D: Machine turnover — linked technical record (AUTOFETCH snapshot)
   turnover?: TechnicianTurnoverSnapshot;
+  editRequest?: FormEditRequest;
 }
 
 export interface ClinicalRecord {
@@ -755,7 +766,7 @@ export const BTN_CLS =
 export const PRIMARY_CLS = `${BTN_CLS} border-transparent! bg-[#6B1D2F]! bg-linear-to-br from-[#7b2a40] to-[#60182b] text-white! shadow-[0_4px_12px_-4px_rgba(107,29,47,0.45)] enabled:hover:from-[#682036] enabled:hover:to-[#4e1323] enabled:hover:shadow-[0_6px_18px_-5px_rgba(107,29,47,0.5)] disabled:text-white! disabled:bg-[#6B1D2F]!`;
 export const GREEN_CLS = `${BTN_CLS} border-transparent! bg-emerald-700! text-white! shadow-[0_4px_12px_-5px_rgba(4,120,87,0.4)] disabled:text-white! disabled:bg-emerald-700! enabled:hover:bg-emerald-800!`;
 export const INPUT_CLS =
-  'min-h-11 w-full min-w-0 rounded-xl border border-[#e3dfe3] bg-white px-3.5 text-sm text-slate-800 shadow-[0_1px_2px_rgba(45,25,34,0.03)] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-slate-600 enabled:hover:border-[#cdbbc2] focus:border-[#9c5a6e] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600 motion-reduce:transition-none';
+  'min-h-11 w-full min-w-0 rounded-xl border border-[#c9b9c0] bg-white px-3.5 text-sm text-slate-800 shadow-[0_1px_2px_rgba(45,25,34,0.05)] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-slate-400/60 enabled:hover:border-[#a98995] focus:border-[#8a4057] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600 motion-reduce:transition-none';
 export const PANEL_CLS =
   'min-w-0 rounded-2xl border border-[#e9e3e7] bg-white bg-linear-to-b from-white to-[#fffefe] shadow-surface transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none';
 
@@ -779,6 +790,58 @@ export function saveFile(content: string, name: string, type: string): void {
   a.download = name;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+export function createDummyQrSvg(id: string, name: string): string {
+  const size = 29;
+  const quietZone = 3;
+  const modules = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
+  const reserved = Array.from({ length: size }, () => Array<boolean>(size).fill(false));
+  const addFinder = (startX: number, startY: number) => {
+    for (let y = -1; y <= 7; y += 1) {
+      for (let x = -1; x <= 7; x += 1) {
+        const px = startX + x;
+        const py = startY + y;
+        if (px < 0 || py < 0 || px >= size || py >= size) continue;
+        reserved[py][px] = true;
+        modules[py][px] =
+          x >= 0 &&
+          x <= 6 &&
+          y >= 0 &&
+          y <= 6 &&
+          (x === 0 || x === 6 || y === 0 || y === 6 || (x >= 2 && x <= 4 && y >= 2 && y <= 4));
+      }
+    }
+  };
+  addFinder(0, 0);
+  addFinder(size - 7, 0);
+  addFinder(0, size - 7);
+
+  let seed = 2166136261;
+  for (const char of `${id}|${name}|DUMMY`) {
+    seed ^= char.charCodeAt(0);
+    seed = Math.imul(seed, 16777619);
+  }
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      if (reserved[y][x]) continue;
+      seed = Math.imul(seed ^ (x + y * size + 1), 2246822519);
+      modules[y][x] = ((seed >>> 0) & 3) !== 0;
+    }
+  }
+
+  const rects: string[] = [];
+  modules.forEach((row, y) =>
+    row.forEach((filled, x) => {
+      if (filled) rects.push(`<rect x="${x + quietZone}" y="${y + quietZone}" width="1" height="1"/>`);
+    })
+  );
+  const viewSize = size + quietZone * 2;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewSize} ${viewSize}" width="1024" height="1024"><rect width="${viewSize}" height="${viewSize}" fill="white"/><g fill="#111827">${rects.join('')}</g></svg>`;
+}
+
+export function downloadDummyQr(id: string, name: string): void {
+  saveFile(createDummyQrSvg(id, name), `${id.replace(/[^a-z0-9-]+/gi, '-')}-dummy-qr.svg`, 'image/svg+xml');
 }
 
 export function passportPDF(): void {

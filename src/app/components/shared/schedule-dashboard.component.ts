@@ -299,7 +299,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                             [class]="
                               'rounded-xl border bg-white p-3.5 ' +
                               (details.criticalAlert
-                                ? 'border-orange-400 ring-1 ring-orange-200 shadow-[0_0_0_3px_rgba(251,146,60,0.14)]'
+                                ? 'border-red-700 bg-red-50 ring-2 ring-red-300 shadow-[0_0_0_4px_rgba(185,28,28,0.16)]'
                                 : 'border-slate-200')
                             "
                           >
@@ -355,8 +355,8 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
                             </dl>
 
                             @if (details.criticalAlert) {
-                              <div class="mt-3 flex items-start gap-2 rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-orange-900">
-                                <app-icon name="shield" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-orange-600" />
+                              <div class="mt-3 flex items-start gap-2 rounded-lg border-2 border-red-700 bg-red-100 px-3 py-2.5 text-xs text-red-950 shadow-sm">
+                                <app-icon name="shield" className="mt-0.5 h-4 w-4 shrink-0 text-red-800" />
                                 <p class="min-w-0 font-semibold leading-5 break-words">
                                   Critical alert: {{ details.criticalAlert }}
                                 </p>

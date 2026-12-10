@@ -15,6 +15,7 @@ const ICON_PATHS: Record<string, string> = {
   clock: 'M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   check: 'm5 12 4 4L19 6',
   upload: 'M12 16V3 m-5 5 5-5 5 5 M4 16v5h16v-5',
+  download: 'M12 3v13 m-5-5 5 5 5-5 M4 16v5h16v-5',
   close: 'm6 6 12 12 M6 18 18 6',
   menu: 'M3 6h18 M3 12h18 M3 18h18',
   eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7-10-7-10-7Z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -30,6 +31,7 @@ const ICON_PATHS: Record<string, string> = {
   bell: 'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
   messages: 'M21 11a7 7 0 0 1-7 7H8l-5 3v-6a7 7 0 0 1 0-10 10 10 0 0 1 14 0 7 7 0 0 1 4 6Z M7 9h10 M7 13h6',
+  mail: 'M3 5h18v14H3z m0 1 9 7 9-7',
   inbox: 'M4 4h16l2 10v6H2v-6L4 4Z M2 14h6l2 3h4l2-3h6 M8 8h8',
   flag: 'M4 22V4 M4 4c4-1 5 1 9 0s5-1 7 0v10c-2-1-3 0-7 0s-5-1-9 0',
 };
