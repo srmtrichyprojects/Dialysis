@@ -48,6 +48,7 @@ import {
   NAVIGATION,
   nextSessionSequence,
   normalizeClinicalRecords,
+  normalizePrescribedMedications,
   pendingClinical,
   releaseAdminMachineLock,
   requiredClinicalReports,
@@ -448,6 +449,7 @@ export class DialysisStateService {
   }
 
   updateClinical(record: ClinicalRecord): void {
+    const currentRole = this.role();
     this.clinicalRecords.update(curr => {
       const existing = curr.find(p => p.id === record.id);
       let safeRecord = record;
@@ -457,6 +459,13 @@ export class DialysisStateService {
       if (existing?.technicianForm?.status === 'submitted') {
         safeRecord = { ...safeRecord, technicianForm: existing.technicianForm };
       }
+      safeRecord = {
+        ...safeRecord,
+        prescribedMedications:
+          currentRole === 'Doctor'
+            ? normalizePrescribedMedications(safeRecord.prescribedMedications)
+            : normalizePrescribedMedications(existing?.prescribedMedications),
+      };
       return existing
         ? curr.map(p => (p.id === safeRecord.id ? safeRecord : p))
         : [...curr, safeRecord];

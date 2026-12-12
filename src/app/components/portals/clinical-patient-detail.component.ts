@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, OnInit, output, signal } from '@angular/core';
+import { Component, ElementRef, computed, effect, input, OnInit, output, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -15,11 +15,13 @@ import {
   NurseFormData,
   PANEL_CLS,
   PRIMARY_CLS,
+  PrescribedMedication,
   TechnicianFormData,
   Booking as BookingType,
   isInpatientRecord,
   machinePoolName,
   machinePoolText,
+  normalizePrescribedMedications,
   patientCriticalAlert,
   pendingClinical,
   prescribedClinical,
@@ -644,6 +646,76 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
             <p class="mt-3 text-sm text-slate-600">PDF or image, up to 2 MB per file. Files stay in this browser; browser storage limits apply.</p>
           }
         </section>
+
+        <section [class]="cardCls" aria-labelledby="prescribed-medications-heading">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 id="prescribed-medications-heading" class="text-lg font-semibold">Prescribed Medications</h3>
+              <p class="mt-1 text-sm text-slate-600">
+                {{ selectedMedicationsCount() }} of {{ medications().length }} medications prescribed
+              </p>
+            </div>
+            @if (!isDoctor()) {
+              <span class="rounded-full border border-[#e5dfe2] bg-[#faf6f7] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+                Read-only
+              </span>
+            }
+          </div>
+
+          <div class="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white">
+            @for (med of medications(); track med.name) {
+              <label
+                [class]="
+                  'flex min-h-11 items-center gap-3 px-4 py-2.5 text-sm transition-colors ' +
+                  (isDoctor() ? 'cursor-pointer hover:bg-[#faf6f7]' : 'cursor-default bg-slate-50/40')
+                "
+              >
+                <input
+                  type="checkbox"
+                  [attr.aria-label]="med.name"
+                  [checked]="med.checked"
+                  [disabled]="!isDoctor()"
+                  (change)="toggleMedication(med.name, $any($event.target).checked)"
+                  class="h-4 w-4 shrink-0 accent-[#6B1D2F] disabled:cursor-not-allowed disabled:opacity-70"
+                />
+                <span [class]="'min-w-0 flex-1 break-words font-medium ' + (med.checked ? 'text-[#6B1D2F]' : 'text-slate-800')">
+                  {{ med.name }}
+                </span>
+              </label>
+            }
+          </div>
+
+          @if (isDoctor()) {
+            <div class="mt-4 space-y-2 border-t border-slate-200 pt-4">
+              @if (!addingMedication()) {
+                <button type="button" [class]="btnCls" (click)="openAddMedication()">
+                  <app-icon name="plus" className="h-4 w-4" />Add Medication
+                </button>
+              } @else {
+                <div class="flex flex-col items-stretch gap-2 sm:flex-row sm:items-center">
+                  <div class="min-w-0 flex-1">
+                    <input
+                      #newMedicationInput
+                      type="text"
+                      aria-label="Custom medication name"
+                      maxlength="120"
+                      [ngModel]="newMedication()"
+                      (ngModelChange)="newMedication.set($event); medicationError.set('')"
+                      (keydown.enter)="$event.preventDefault(); addCustomMedication()"
+                      (keydown.escape)="closeAddMedication()"
+                      placeholder="Type custom medication name and press Enter"
+                      [class]="inputCls"
+                    />
+                  </div>
+                  <button type="button" [class]="btnCls" (click)="closeAddMedication()">Done</button>
+                </div>
+                @if (medicationError()) {
+                  <p role="alert" class="text-sm text-red-800">{{ medicationError() }}</p>
+                }
+              }
+            </div>
+          }
+        </section>
       }
 
       <!-- Tab 3: Clearance & Schedule -->
@@ -1065,6 +1137,10 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly customReports = signal<string[]>([]);
   readonly newReport = signal('');
   readonly reportError = signal('');
+  readonly addingMedication = signal(false);
+  readonly newMedication = signal('');
+  readonly medicationError = signal('');
+  readonly newMedicationInput = viewChild<ElementRef<HTMLInputElement>>('newMedicationInput');
   readonly requestingReports = signal(false);
   readonly prescriptionNote = signal('');
   readonly orderIds = signal<Record<string, string>>({});
@@ -1141,6 +1217,8 @@ export class ClinicalPatientDetailComponent implements OnInit {
   canClear = () => this.isDoctor() && this.patient().pathway !== 'Emergency' && ['Awaiting Reports', 'Reports Uploaded'].includes(this.patient().status);
 
   prescribed = () => prescribedClinical(this.patient());
+  readonly medications = computed<PrescribedMedication[]>(() => normalizePrescribedMedications(this.patient().prescribedMedications));
+  readonly selectedMedicationsCount = computed(() => this.medications().filter(m => m.checked).length);
   submittedCount = () => submittedClinicalReports(this.patient());
   uploadedTests = () => this.prescribed().filter(t => Boolean(this.patient().uploads[t]?.data));
   previewReport = () => (this.preview() ? this.patient().uploads[this.preview()!] : undefined);
@@ -1211,6 +1289,9 @@ export class ClinicalPatientDetailComponent implements OnInit {
       ...new Set([...(p.customReports || []), ...pres.filter(t => !INVESTIGATION_TESTS.includes(t))]),
     ]);
     this.prescriptionNote.set(p.prescriptionNote || '');
+    this.addingMedication.set(false);
+    this.newMedication.set('');
+    this.medicationError.set('');
     this.orderIds.set(Object.fromEntries(Object.entries(p.uploads).map(([t, r]) => [t, r.orderId || ''])));
     this.access.set(p.access || 'AV Fistula');
     this.vitals.set(
@@ -1488,6 +1569,42 @@ export class ClinicalPatientDetailComponent implements OnInit {
   removeCustomReport(test: string): void {
     this.customReports.update(c => c.filter(t => t !== test));
     this.tests.update(c => c.filter(t => t !== test));
+  }
+
+  toggleMedication(name: string, checked: boolean): void {
+    if (!this.isDoctor()) return;
+    const next = this.medications().map(m => (m.name === name ? { ...m, checked } : m));
+    this.updateRecord.emit({ ...this.patient(), prescribedMedications: next });
+  }
+
+  openAddMedication(): void {
+    if (!this.isDoctor()) return;
+    this.addingMedication.set(true);
+    this.medicationError.set('');
+    queueMicrotask(() => this.newMedicationInput()?.nativeElement.focus());
+  }
+
+  closeAddMedication(): void {
+    this.addingMedication.set(false);
+    this.newMedication.set('');
+    this.medicationError.set('');
+  }
+
+  addCustomMedication(): void {
+    if (!this.isDoctor()) return;
+    const name = this.newMedication().trim().replace(/\s+/g, ' ');
+    if (!name) {
+      this.medicationError.set('Enter a medication name.');
+      return;
+    }
+    if (this.medications().some(m => m.name.toLowerCase() === name.toLowerCase())) {
+      this.medicationError.set('This medication is already in the checklist.');
+      return;
+    }
+    const next: PrescribedMedication[] = [...this.medications(), { name, checked: true, custom: true }];
+    this.updateRecord.emit({ ...this.patient(), prescribedMedications: next });
+    this.newMedication.set('');
+    this.medicationError.set('');
   }
 
   confirmPrescription(event: Event): void {

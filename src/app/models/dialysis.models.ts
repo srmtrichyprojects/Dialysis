@@ -511,6 +511,12 @@ export interface TechnicianFormData {
   editRequest?: FormEditRequest;
 }
 
+export interface PrescribedMedication {
+  name: string;
+  checked: boolean;
+  custom?: boolean;
+}
+
 export interface ClinicalRecord {
   id: string;
   name: string;
@@ -558,6 +564,7 @@ export interface ClinicalRecord {
   clearedWithPendingReports?: boolean;
   clearedAt?: string;
   completedAt?: string;
+  prescribedMedications?: PrescribedMedication[];
   nurseForm?: NurseFormData;
   doctorForm?: DoctorFormData;
   technicianForm?: TechnicianFormData;
@@ -989,7 +996,33 @@ export const HISTORY_DEMOS: WorkHistoryRecord[] = [
 
 export const MANDATORY_TESTS = ['Anti-HCV RNA PCR', 'HBsAg', 'HIV', 'Serum Potassium (K+)'];
 export const INVESTIGATION_TESTS = [...MANDATORY_TESTS, 'CBC', 'Serum Creatinine', 'Electrolytes', 'Serum Albumin', 'Baseline Dry Weight'];
+export const PREDEFINED_MEDICATIONS = ['Medication 1', 'Medication 2', 'Medication 3', 'Medication 4', 'Medication 5'] as const;
 export const CLINICAL_POOLS = ['Negative Pool N', 'HCV Pool PC', 'HBV Isolation PB'];
+
+export function normalizePrescribedMedications(list?: PrescribedMedication[] | null): PrescribedMedication[] {
+  const source = Array.isArray(list) ? list : [];
+  const predefinedSet = new Set(PREDEFINED_MEDICATIONS.map(m => m.toLowerCase()));
+  const seen = new Set<string>();
+
+  const predefined = PREDEFINED_MEDICATIONS.map(name => {
+    const key = name.toLowerCase();
+    seen.add(key);
+    const match = source.find(item => typeof item?.name === 'string' && item.name.trim().toLowerCase() === key);
+    return { name, checked: Boolean(match?.checked), custom: false };
+  });
+
+  const custom: PrescribedMedication[] = [];
+  for (const item of source) {
+    const clean = typeof item?.name === 'string' ? item.name.trim().replace(/\s+/g, ' ') : '';
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (predefinedSet.has(key) || seen.has(key)) continue;
+    seen.add(key);
+    custom.push({ name: clean, checked: Boolean(item.checked), custom: true });
+  }
+
+  return [...predefined, ...custom];
+}
 
 export const validOrderId = (value?: string) => /^\d{1,2}$/.test(value || '');
 export const validDemographics = (patient: Pick<ClinicalRecord, 'age' | 'sex'>) =>
@@ -1153,6 +1186,7 @@ export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRec
       attender: base.attender || admission?.attender,
       doctor: base.doctor || admission?.doctor,
       vitals: base.vitals || null,
+      prescribedMedications: normalizePrescribedMedications(base.prescribedMedications),
     };
     const known = queueSeed || CLINICAL_SEEDS.find(seed => seed.id === record.id) || admission;
     if (!validDemographics(record) && known && validDemographics(known)) {

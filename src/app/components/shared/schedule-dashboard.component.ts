@@ -1,4 +1,4 @@
-import { Component, computed, inject, input, signal } from '@angular/core';
+import { Component, ElementRef, HostListener, computed, inject, input, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -144,7 +144,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
         </section>
       } @else if (!selectedMachineId()) {
         <!-- LEVEL 2: MACHINE GRID FOR SELECTED DATE -->
-        <section [class]="panelCls + ' overflow-hidden'">
+        <section [class]="panelCls">
           <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4 md:p-5">
             <div class="flex flex-wrap items-center gap-3">
               <button type="button" [class]="btnCls" (click)="backToCalendar()">
@@ -168,26 +168,77 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
           </div>
 
           @if (!technicianScope()) {
-            <div
-              role="tablist"
-              aria-label="Filter machines by pool"
-              class="flex min-w-0 flex-nowrap gap-2 overflow-x-auto border-b border-slate-100 p-4 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-3.5"
-            >
-              @for (tab of poolTabs; track tab) {
+            <div class="flex flex-wrap items-center gap-2 border-b border-slate-100 p-4">
+              <div
+                role="tablist"
+                aria-label="Filter machines by pool"
+                class="flex min-w-0 flex-wrap gap-2 [&>button]:shrink-0 [&>button]:whitespace-nowrap [&>button]:px-3.5"
+              >
+                @for (tab of poolTabs; track tab) {
+                  <button
+                    type="button"
+                    role="tab"
+                    [attr.aria-selected]="pool() === tab"
+                    (click)="pool.set(tab)"
+                    [class]="btnCls + (pool() === tab ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
+                  >
+                    {{ tab === 'All categories' ? 'All Machines (' + baseMachines().length + ')' : tab + ' (' + countMachinesInGroup(tab) + ')' }}
+                  </button>
+                }
+              </div>
+
+              <div class="relative shrink-0" #bayDropdownWrap>
                 <button
                   type="button"
-                  role="tab"
-                  [attr.aria-selected]="pool() === tab"
-                  (click)="pool.set(tab)"
-                  [class]="btnCls + (pool() === tab ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
+                  aria-haspopup="listbox"
+                  [attr.aria-expanded]="bayMenuOpen()"
+                  (click)="toggleBayMenu($event)"
+                  [class]="btnCls + ' px-3.5' + (bay() !== 'All Bays' ? ' border-[#6B1D2F]! bg-[#f7edf0]! text-[#6B1D2F]' : '')"
                 >
-                  {{ tab === 'All categories' ? 'All Machines (' + baseMachines().length + ')' : tab + ' (' + countMachinesInGroup(tab) + ')' }}
+                  <span>{{ bay() === 'All Bays' ? 'Bay' : 'Bay · ' + bay() }}</span>
+                  <app-icon
+                    name="chevron"
+                    [className]="'h-4 w-4 transition-transform duration-150 ' + (bayMenuOpen() ? 'rotate-90' : '-rotate-90')"
+                  />
                 </button>
-              }
+
+                @if (bayMenuOpen()) {
+                  <div
+                    role="listbox"
+                    aria-label="Filter machines by bay"
+                    class="absolute left-0 z-30 mt-2 w-48 overflow-hidden rounded-xl border border-[#e5dfe2] bg-white py-1.5 shadow-[0_12px_28px_-6px_rgba(45,25,34,0.16)]"
+                  >
+                    @for (option of bayOptions; track option) {
+                      <button
+                        type="button"
+                        role="option"
+                        [attr.aria-selected]="bay() === option"
+                        (click)="selectBay(option)"
+                        [class]="
+                          'flex w-full items-center justify-between gap-2 px-3.5 py-2 text-left text-sm transition-colors cursor-pointer ' +
+                          (bay() === option
+                            ? 'bg-[#f7edf0] font-semibold text-[#6B1D2F]'
+                            : 'font-medium text-slate-700 hover:bg-[#faf6f7] hover:text-[#6B1D2F]')
+                        "
+                      >
+                        <span>{{ option }}</span>
+                        @if (bay() === option) {
+                          <app-icon name="check" className="h-4 w-4 text-[#6B1D2F]" />
+                        }
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
             </div>
           }
 
           <div class="grid gap-3.5 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 md:p-5">
+            @if (visibleDateMachines().length === 0) {
+              <p class="col-span-full rounded-xl border border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-600">
+                No machines match the selected pool and bay filters.
+              </p>
+            }
             @for (m of visibleDateMachines(); track m.id) {
               @let mBookings = bookingsForMachineOnSelectedDate(m.id);
               <button
@@ -411,6 +462,7 @@ export class ScheduleDashboardComponent {
   readonly tones = TONES;
   readonly groupNames = MACHINE_GROUP_NAMES;
   readonly poolTabs: readonly string[] = ['All categories', ...MACHINE_GROUP_NAMES];
+  readonly bayOptions = ['All Bays', 'Bay 1', 'Bay 2', 'Bay 3', 'Bay 4', 'Bay 5', 'Bay 6', 'Bay 7'] as const;
   readonly weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   readonly shifts: SessionSlotMeta[] = [
     { code: 'MR', title: 'Morning Session', timeRange: '08:00 AM – 12:00 PM' },
@@ -421,6 +473,9 @@ export class ScheduleDashboardComponent {
   readonly todayKey = localDateKey(new Date());
   readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   readonly pool = signal('All categories');
+  readonly bay = signal<string>('All Bays');
+  readonly bayMenuOpen = signal(false);
+  readonly bayDropdownWrap = viewChild<ElementRef<HTMLElement>>('bayDropdownWrap');
   readonly selectedDate = signal('');
   readonly selectedMachineId = signal<number | null>(null);
 
@@ -521,7 +576,12 @@ export class ScheduleDashboardComponent {
     });
   });
 
-  readonly visibleDateMachines = computed(() => this.scopedMachines());
+  readonly visibleDateMachines = computed(() => {
+    const list = this.scopedMachines();
+    const selectedBay = this.bay();
+    if (this.technicianScope() || selectedBay === 'All Bays') return list;
+    return list.filter(m => this.machineBayGroup(m.id) === selectedBay);
+  });
 
   readonly dayTotalBookings = computed(() => {
     const date = this.selectedDate();
@@ -552,11 +612,43 @@ export class ScheduleDashboardComponent {
   openDate(key: string): void {
     this.selectedDate.set(key);
     this.selectedMachineId.set(null);
+    this.bayMenuOpen.set(false);
   }
 
   backToCalendar(): void {
     this.selectedMachineId.set(null);
     this.selectedDate.set('');
+    this.bayMenuOpen.set(false);
+  }
+
+  machineBayGroup(machineId: number): string {
+    return `Bay ${Math.ceil(machineId / 4)}`;
+  }
+
+  toggleBayMenu(event: Event): void {
+    event.stopPropagation();
+    this.bayMenuOpen.update(open => !open);
+  }
+
+  selectBay(option: string): void {
+    this.bay.set(option);
+    this.bayMenuOpen.set(false);
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: Event): void {
+    if (!this.bayMenuOpen()) return;
+    const target = event.target as Node | null;
+    if (target && !this.bayDropdownWrap()?.nativeElement.contains(target)) {
+      this.bayMenuOpen.set(false);
+    }
+  }
+
+  @HostListener('document:keydown.escape')
+  onEscapeKey(): void {
+    if (this.bayMenuOpen()) {
+      this.bayMenuOpen.set(false);
+    }
   }
 
   openMachine(machineId: number): void {
