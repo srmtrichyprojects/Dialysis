@@ -1,4 +1,4 @@
-export type Role = 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Patient';
+export type Role = 'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality' | 'Patient';
 export type Status = 'READY' | 'IN-SESSION' | 'HOLD' | 'PENDING VERIFICATION' | 'MAINTENANCE';
 
 export interface Machine {
@@ -560,6 +560,10 @@ export interface TechnicianFormData {
   lastSavedAt?: string;
   submittedAt?: string;
   submittedBy?: string;
+  equipmentUpdatedBy?: string;
+  equipmentUpdatedAt?: string;
+  preUseUpdatedBy?: string;
+  preUseUpdatedAt?: string;
   uhidFetched?: string;
   // Section A: 8-row Item / check table
   itemChecks: TechnicianItemCheckRow[];
@@ -691,7 +695,7 @@ export interface SOPConfig {
   distinct: boolean;
 }
 
-export const ROLES: Role[] = ['OPD', 'Nurse', 'Doctor', 'Technician', 'Admin', 'Patient'];
+export const ROLES: Role[] = ['OPD', 'Nurse', 'Doctor', 'Technician', 'Admin', 'Quality', 'Patient'];
 export const roleLabel = (role: string | null | undefined) => role || '';
 
 export const NAVIGATION: Record<Role, [string, string][]> = {
@@ -704,6 +708,12 @@ export const NAVIGATION: Record<Role, [string, string][]> = {
     ['Queries', 'log'],
     ['Audit Logs', 'log'],
     ['Settings', 'settings'],
+  ],
+  Quality: [
+    ['Dashboard', 'calendar'],
+    ['Analytics', 'chart'],
+    ['Cleaning Verification', 'shield'],
+    ['Patient Profiles', 'users'],
   ],
   OPD: [
     ['Dashboard', 'calendar'],
@@ -966,6 +976,7 @@ export function passportPDF(): void {
 
 export const INITIAL_USERS: PortalUser[] = [
   { id: 'ADM-001', name: 'Anitha Kumar', email: 'anitha.kumar@example.org', role: 'Admin', department: 'Hospital Administration', shift: 'Morning', status: 'Active', created: '2025-11-01' },
+  { id: 'QLT-001', name: 'Dr. Kavya Nair', email: 'kavya.nair@example.org', role: 'Quality', department: 'Quality & Infection Control', shift: 'Morning', status: 'Active', created: '2025-11-02' },
   { id: 'DOC-003', name: 'Dr. Meera Raman', email: 'meera.raman@example.org', role: 'Doctor', department: 'Nephrology', shift: 'Morning', status: 'Active', created: '2025-11-01' },
   { id: 'OPD-014', name: 'Priya Srinivasan', email: 'priya.s@example.org', role: 'OPD', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-03' },
   { id: 'NUR-014', name: 'Anjali Devi', email: 'anjali.d@example.org', role: 'Nurse', department: 'Renal Care Unit', shift: 'Morning', status: 'Active', created: '2025-11-05' },
@@ -985,6 +996,7 @@ export const ROLE_NOTICES: Record<Role, string[]> = {
   Doctor: ['Machine HD-02 submitted for cleaning verification & unlock', 'New HCV RNA test result awaiting clinical eligibility review'],
   Technician: ['HD-04 treatment finished — please begin dual disinfection', 'Slot 2 patient called to Bay FS2'],
   Admin: ['RO Water daily chloramine check verified', 'HD-12 placed on Biomedical Maintenance Lock'],
+  Quality: ['Cleaning verification audit queue synced', 'Active non-completed patient register ready for review'],
   Patient: ['Reminder: Please upload your pending Hepatitis C RNA report', 'Dialysis session confirmed for Tomorrow, 07:00 AM'],
 };
 
@@ -1676,4 +1688,639 @@ export function isIntradialyticSectionOpen(patient: ClinicalRecord): boolean {
 
 export function isPostDialyticSectionOpen(patient: ClinicalRecord): boolean {
   return isDialysisFinishedPhase(patient);
+}
+
+export function extractEmployeeId(actor?: string | null, fallbackName?: string): string {
+  const candidates = [actor, fallbackName].filter((s): s is string => Boolean(s && s.trim()));
+  for (const raw of candidates) {
+    const paren = /\(([A-Z]{2,5}-[A-Z0-9-]+)\)/i.exec(raw);
+    if (paren) return paren[1].toUpperCase();
+    const direct = /\b([A-Z]{2,5}-(?:[0-9]{2,4}|[A-Z0-9]{2,12}))\b/.exec(raw);
+    if (direct) return direct[1].toUpperCase();
+    const matchedUser = QUERY_DIRECTORY.find(
+      u => u.name.toLowerCase() === raw.trim().toLowerCase() || raw.toLowerCase().includes(u.name.toLowerCase())
+    );
+    if (matchedUser) return matchedUser.id;
+  }
+  return '';
+}
+
+export interface MachineHistoryPhoto {
+  label: string;
+  src: string;
+}
+
+export interface MachineHistoryRow {
+  id: string;
+  isoDate: string;
+  dateDisplay: string;
+  shift: string;
+  eventType: 'Treatment Session' | 'Cleaning & Verification' | 'Safety Lock / Hold' | 'Maintenance';
+  sessionId: string;
+  patientName: string;
+  uhid: string;
+  cleaningImages: MachineHistoryPhoto[];
+  verificationStatus: 'Verified & Unlocked' | 'Pending Verification' | 'Cleaning Due' | 'Complaint Raised' | 'N/A';
+  verifiedBy: string;
+  disinfectionDetail: string;
+  lockStatus: 'Locked' | 'Unlocked' | 'Maintenance Lock';
+  lockReason: string;
+}
+
+export function buildMachineHistoryRows(
+  machine: Machine,
+  bookings: Booking[],
+  evidence: Evidence | undefined,
+  queries: StaffQuery[],
+  clinicalRecords: ClinicalRecord[],
+  todayIso: string
+): MachineHistoryRow[] {
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const seed = VERIFICATION_SEEDS[machine.id];
+  const defStaff = defaultMachineStaff(machine.id);
+  const rows: MachineHistoryRow[] = [];
+
+  const photosFromEvidence = (ev?: Evidence, s?: { photo: string }): MachineHistoryPhoto[] => {
+    const out: MachineHistoryPhoto[] = [];
+    if (ev?.photo) out.push({ label: 'External', src: ev.photo });
+    else if (s?.photo) out.push({ label: 'External', src: s.photo });
+    if (ev?.internalPhoto) out.push({ label: 'Internal', src: ev.internalPhoto });
+    if (ev?.environmentPhoto) out.push({ label: 'Environment', src: ev.environmentPhoto });
+    return out;
+  };
+
+  const formatDateDisp = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00`);
+    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  };
+
+  // 1. Commissioning & early historical cycle records (from start up to today)
+  const assetCode = machine.asset || `HD${pad2(machine.id)}`;
+  const groupCode = categoryForPool(machine.pool).code.split(' ')[0];
+  const baseSamplePhoto =
+    seed?.photo || 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop';
+
+  const baselineSnapshots: Omit<MachineHistoryRow, 'id' | 'dateDisplay'>[] = [
+    {
+      isoDate: '2025-11-01',
+      shift: 'MR',
+      eventType: 'Maintenance',
+      sessionId: `${assetCode}-INIT-0001`,
+      patientName: 'Biomedical Commissioning',
+      uhid: '—',
+      cleaningImages: [{ label: 'Commissioning', src: baseSamplePhoto }],
+      verificationStatus: 'Verified & Unlocked',
+      verifiedBy: 'Anitha Kumar (ADM-001)',
+      disinfectionDetail: 'Initial thermal citric calibration 85°C · RO water conductivity pass',
+      lockStatus: 'Unlocked',
+      lockReason: 'None — Initial biomedical clearance passed',
+    },
+    {
+      isoDate: '2025-11-24',
+      shift: 'MR',
+      eventType: 'Treatment Session',
+      sessionId: `1024-${assetCode}-${groupCode}-241125-MR-0001`,
+      patientName: PATIENTS[machine.id % PATIENTS.length],
+      uhid: `2563-102${4 + (machine.id % 4)}`,
+      cleaningImages: [{ label: 'External', src: baseSamplePhoto }],
+      verificationStatus: 'Verified & Unlocked',
+      verifiedBy: 'Dr. Meera Raman (DOC-003)',
+      disinfectionDetail: `Thermal Citric 85°C · Run #${7100 + machine.id} · Cleaned by ${machine.technician || defStaff.technician}`,
+      lockStatus: 'Unlocked',
+      lockReason: 'Post-session safety HOLD cleared after Doctor verification',
+    },
+    {
+      isoDate: '2026-06-18',
+      shift: 'AF',
+      eventType: 'Safety Lock / Hold',
+      sessionId: `1025-${assetCode}-${groupCode}-180626-AF-0009`,
+      patientName: 'Scheduled Sanitization Audit',
+      uhid: '—',
+      cleaningImages: [{ label: 'External', src: baseSamplePhoto }],
+      verificationStatus: 'Verified & Unlocked',
+      verifiedBy: 'Dr. Arvind Kumar (DOC-004)',
+      disinfectionDetail: `Weekly 12h Deep-Clean & Peracetic 0.2% · Run #${7800 + machine.id}`,
+      lockStatus: 'Unlocked',
+      lockReason: 'Scheduled weekly deep-clean HOLD released on cycle pass',
+    },
+  ];
+
+  baselineSnapshots.forEach((b, idx) => {
+    rows.push({
+      ...b,
+      id: `hist-base-${machine.id}-${idx}`,
+      dateDisplay: formatDateDisp(b.isoDate),
+    });
+  });
+
+  // 2. Live & scheduled bookings for this machine up to today (plus scheduled today)
+  const machineBookings = bookings
+    .filter(b => b.machine === machine.id && b.date <= todayIso)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  for (const b of machineBookings) {
+    const rec = clinicalRecords.find(r => r.name === b.patient || r.sessionId === b.id);
+    const isCurrentHold = b.date === todayIso && (machine.status === 'HOLD' || machine.status === 'PENDING VERIFICATION');
+    const imgs = b.date === todayIso ? photosFromEvidence(evidence, seed) : [{ label: 'External', src: baseSamplePhoto }];
+    const verStatus: MachineHistoryRow['verificationStatus'] =
+      machine.status === 'PENDING VERIFICATION' && b.date === todayIso
+        ? 'Pending Verification'
+        : machine.status === 'HOLD' && b.date === todayIso
+          ? 'Cleaning Due'
+          : 'Verified & Unlocked';
+
+    rows.push({
+      id: `hist-bk-${b.id}`,
+      isoDate: b.date,
+      dateDisplay: formatDateDisp(b.date),
+      shift: b.shift,
+      eventType: 'Treatment Session',
+      sessionId: b.id,
+      patientName: b.patient,
+      uhid: rec?.uhid || rec?.id || '—',
+      cleaningImages: imgs,
+      verificationStatus: verStatus,
+      verifiedBy:
+        verStatus === 'Verified & Unlocked'
+          ? 'Dr. Meera Raman (DOC-003)'
+          : verStatus === 'Pending Verification'
+            ? 'Awaiting Doctor Review'
+            : 'Pending Cleaning',
+      disinfectionDetail:
+        evidence && b.date === todayIso
+          ? `${evidence.cycle} · Run #${evidence.run} · Cleaned by ${evidence.cleanedByName || machine.technician || defStaff.technician}`
+          : `${b.dialyzer || 'High-flux F6'} · ${b.duration || 4}h session · Thermal Citric 85°C`,
+      lockStatus: isCurrentHold ? 'Locked' : 'Unlocked',
+      lockReason: isCurrentHold
+        ? machine.lockReason || 'Dialysis completed. Mandatory safety HOLD awaiting cleaning verification.'
+        : 'Completed & cleared',
+    });
+  }
+
+  // 3. Live cleaning evidence & verification queue entry (if present and not already duplicated)
+  if (evidence || seed) {
+    const imgs = photosFromEvidence(evidence, seed);
+    const runId = evidence?.run || seed?.run || '8921';
+    const cycle = evidence?.cycle || seed?.cycle || 'Thermal Citric 85°C';
+    const cleaner = evidence?.cleanedByName || seed?.tech || machine.technician || defStaff.technician;
+    const sess = evidence?.sessionId || seed?.session || `${assetCode}-CLN-${runId}`;
+    const verStatus: MachineHistoryRow['verificationStatus'] =
+      machine.status === 'PENDING VERIFICATION'
+        ? 'Pending Verification'
+        : machine.status === 'HOLD'
+          ? 'Cleaning Due'
+          : 'Verified & Unlocked';
+
+    rows.push({
+      id: `hist-ev-${machine.id}-${runId}`,
+      isoDate: evidence?.submittedAt ? evidence.submittedAt.slice(0, 10) : todayIso,
+      dateDisplay: evidence?.submittedAt ? formatDateDisp(evidence.submittedAt.slice(0, 10)) : formatDateDisp(todayIso),
+      shift: 'Current',
+      eventType: 'Cleaning & Verification',
+      sessionId: sess,
+      patientName: 'Turnover Cleaning Log',
+      uhid: '—',
+      cleaningImages: imgs,
+      verificationStatus: verStatus,
+      verifiedBy: verStatus === 'Verified & Unlocked' ? 'Dr. Meera Raman (DOC-003)' : 'Pending Doctor Unlock',
+      disinfectionDetail: `${cycle} · Run #${runId} · Cleaned by ${cleaner}`,
+      lockStatus: machine.adminLocked ? 'Maintenance Lock' : machine.status === 'HOLD' || machine.status === 'PENDING VERIFICATION' ? 'Locked' : 'Unlocked',
+      lockReason:
+        machine.lockReason ||
+        (machine.status === 'PENDING VERIFICATION'
+          ? 'Awaiting Doctor cleaning verification & unlock authorization'
+          : machine.status === 'HOLD'
+            ? 'Post-dialysis HOLD — cleaning evidence required'
+            : 'Verified & released'),
+    });
+  }
+
+  // 4. Cleaning complaints & queries linked to this machine
+  for (const q of queries.filter(item => item.cleaning?.machineId === machine.id)) {
+    const complaintPhotos: MachineHistoryPhoto[] = q.messages.flatMap((m, idx) =>
+      (m.photos || []).map((p, pIdx) => ({ label: p.name || `Complaint ${idx + 1}.${pIdx + 1}`, src: p.data }))
+    );
+    const firstBody = q.messages[0]?.body || 'Cleaning quality complaint raised';
+    const iso = q.messages[0]?.createdAt?.slice(0, 10) || todayIso;
+    rows.push({
+      id: `hist-q-${q.id}`,
+      isoDate: iso,
+      dateDisplay: formatDateDisp(iso),
+      shift: 'Audit',
+      eventType: 'Safety Lock / Hold',
+      sessionId: q.cleaning?.status || q.id,
+      patientName: `Complaint · ${q.recipientName}`,
+      uhid: '—',
+      cleaningImages: complaintPhotos,
+      verificationStatus: q.cleaning?.status === 'Verified' ? 'Verified & Unlocked' : 'Complaint Raised',
+      verifiedBy: q.senderName,
+      disinfectionDetail: `${q.subject} · ${q.messages.length} message(s)`,
+      lockStatus: q.cleaning?.status === 'Verified' ? 'Unlocked' : 'Locked',
+      lockReason: `Cleaning complaint: ${firstBody}`,
+    });
+  }
+
+  // 5. Active machine HOLD / Maintenance lock if not already captured
+  if (machine.status === 'HOLD' || machine.status === 'MAINTENANCE' || machine.adminLocked) {
+    const alreadyHasLock = rows.some(r => r.isoDate === todayIso && r.lockStatus !== 'Unlocked');
+    if (!alreadyHasLock) {
+      rows.push({
+        id: `hist-lock-${machine.id}`,
+        isoDate: todayIso,
+        dateDisplay: formatDateDisp(todayIso),
+        shift: 'Live',
+        eventType: machine.status === 'MAINTENANCE' || machine.adminLocked ? 'Maintenance' : 'Safety Lock / Hold',
+        sessionId: seed?.session || `${assetCode}-LOCK-LIVE`,
+        patientName: machine.status === 'MAINTENANCE' ? 'Biomedical Engineering' : 'Safety Interlock',
+        uhid: '—',
+        cleaningImages: photosFromEvidence(evidence, seed),
+        verificationStatus: machine.status === 'HOLD' ? 'Cleaning Due' : 'N/A',
+        verifiedBy: machine.adminLocked ? 'Anitha Kumar (ADM-001)' : 'System Interlock',
+        disinfectionDetail: machine.status === 'MAINTENANCE' ? 'Offline for biomedical calibration / chloramine check' : 'Safety interlock active',
+        lockStatus: machine.adminLocked || machine.status === 'MAINTENANCE' ? 'Maintenance Lock' : 'Locked',
+        lockReason:
+          machine.lockReason ||
+          (machine.status === 'MAINTENANCE'
+            ? 'Biomedical maintenance & sanitization lock'
+            : 'Dialysis completed. Machine locked on HOLD pending cleaning & Doctor unlock.'),
+      });
+    }
+  }
+
+  return rows.sort((a, b) => b.isoDate.localeCompare(a.isoDate));
+}
+
+export interface MachineSessionHistoryRow {
+  id: string;
+  isoDate: string;
+  dateDisplay: string;
+  shift: 'MR' | 'AF' | 'EV';
+  shiftWindow: string;
+  sessionId: string;
+  patientName: string;
+  uhid: string;
+  dialyzer: string;
+  durationHours: string;
+  ufSummary: string;
+  startFinishTime: string;
+  technician: string;
+  nurse: string;
+  doctor: string;
+  sessionOutcome: 'Completed' | 'In Session' | 'Scheduled' | 'Held / Locked';
+  lockReason: string;
+}
+
+export interface MachineCleaningLogRow {
+  id: string;
+  isoDate: string;
+  dateDisplay: string;
+  timeDisplay: string;
+  cleaningLogId: string;
+  linkedSessionId: string;
+  disinfectionType: string;
+  runNumber: string;
+  cleanedBy: string;
+  cleaningImages: MachineHistoryPhoto[];
+  verificationStatus: 'Verified & Unlocked' | 'Pending Verification' | 'Cleaning Due' | 'Complaint Raised';
+  verifiedBy: string;
+  lockStatus: 'Unlocked' | 'Locked' | 'Maintenance Lock';
+  lockReason: string;
+}
+
+const SESSION_PATIENTS_BY_GROUP: Record<'Positive' | 'HBV' | 'Negative' | 'Bridge', { name: string; uhid: string }[]> = {
+  Positive: [
+    { name: 'K. Ramamurthy', uhid: '2563-4412' },
+    { name: 'S. Kumar', uhid: '2563-1026' },
+    { name: 'M. Murugan', uhid: '2563-3411' },
+    { name: 'V. Selvam', uhid: '2563-3309' },
+  ],
+  HBV: [
+    { name: 'A. Fathima', uhid: '2563-1027' },
+    { name: 'K. Natarajan', uhid: '2563-3512' },
+  ],
+  Negative: [
+    { name: 'R. Krishnan', uhid: '2563-1024' },
+    { name: 'M. Lakshmi', uhid: '2563-1025' },
+    { name: 'P. Shanthi', uhid: '2563-2244' },
+    { name: 'K. Venkatesh', uhid: '2563-4520' },
+    { name: 'S. Anitha', uhid: '2563-4521' },
+    { name: 'Revathi Mani', uhid: '2563-2212' },
+  ],
+  Bridge: [
+    { name: 'Lakshmi Narayanan', uhid: '2563-2048' },
+    { name: 'Joseph Daniel', uhid: '2563-4518' },
+    { name: 'Selvi Kumar', uhid: '2563-4501' },
+  ],
+};
+
+function fmtHistoryDate(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+function machinePatientPoolList(machine: Machine): { name: string; uhid: string }[] {
+  if (machine.pool === 'HBV' || machine.id === 19) return SESSION_PATIENTS_BY_GROUP.HBV;
+  const grp = machinePoolName(machine.pool);
+  if (grp === 'Positive') return SESSION_PATIENTS_BY_GROUP.Positive;
+  if (grp === 'Bridge') return SESSION_PATIENTS_BY_GROUP.Bridge;
+  return SESSION_PATIENTS_BY_GROUP.Negative;
+}
+
+function recentOperatingDays(todayIso: string, count = 25): string[] {
+  const base = new Date(`${todayIso}T12:00:00`);
+  if (Number.isNaN(base.getTime())) return [todayIso];
+  const dates: string[] = [];
+  for (let offset = 0; dates.length < count && offset < 45; offset += 1) {
+    const d = new Date(base);
+    d.setDate(base.getDate() - offset);
+    if (d.getDay() === 0 && offset > 0) continue; // Mon-Sat regular unit shifts (always keep today)
+    dates.push(localDateKey(d));
+  }
+  // Include key early commissioning & periodic checkpoints up to today
+  for (const milestone of ['2026-09-10', '2026-06-18', '2025-11-24']) {
+    if (milestone < dates[dates.length - 1] && milestone <= todayIso) dates.push(milestone);
+  }
+  return dates;
+}
+
+export function buildMachineSessionHistory(
+  machine: Machine,
+  bookings: Booking[],
+  evidence: Evidence | undefined,
+  clinicalRecords: ClinicalRecord[],
+  todayIso: string
+): MachineSessionHistoryRow[] {
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const defStaff = defaultMachineStaff(machine.id);
+  const tech = machine.technician || defStaff.technician || 'Assigned Technician';
+  const nurse = machine.nurse || defStaff.nurse || 'Assigned Nurse';
+  const doc = machine.pgDoctor || defStaff.pgDoctor || 'Dr. Meera Raman (DOC-003)';
+  const roster = machinePatientPoolList(machine);
+  const shiftSpecs: { code: 'MR' | 'AF' | 'EV'; window: string }[] = [
+    { code: 'MR', window: '07:00 AM - 11:00 AM' },
+    { code: 'AF', window: '11:30 AM - 03:30 PM' },
+    { code: 'EV', window: '04:00 PM - 08:00 PM' },
+  ];
+  const dialyzers = ['High-flux F6', 'Fresenius FX60', 'High-flux F8', 'Polyflux 17L'];
+  const slotMap = new Map<string, MachineSessionHistoryRow>();
+
+  // 1. Live & historical bookings for this machine up to today
+  for (const b of bookings.filter(item => item.machine === machine.id && item.date <= todayIso)) {
+    const shiftCode = (shiftCodeFromText(b.shift) || 'MR') as 'MR' | 'AF' | 'EV';
+    const spec = shiftSpecs.find(s => s.code === shiftCode) || shiftSpecs[0];
+    const rec = clinicalRecords.find(r => r.name === b.patient || r.sessionId === b.id);
+    const isToday = b.date === todayIso;
+    const isLockedToday = isToday && (machine.status === 'HOLD' || machine.status === 'PENDING VERIFICATION' || Boolean(machine.adminLocked));
+    const outcome: MachineSessionHistoryRow['sessionOutcome'] =
+      isToday && machine.status === 'IN-SESSION'
+        ? 'In Session'
+        : isLockedToday
+          ? 'Held / Locked'
+          : b.status === 'Confirmed' && isToday
+            ? 'Scheduled'
+            : 'Completed';
+
+    slotMap.set(`${b.date}::${shiftCode}`, {
+      id: `sess-bk-${b.id}`,
+      isoDate: b.date,
+      dateDisplay: fmtHistoryDate(b.date),
+      shift: shiftCode,
+      shiftWindow: spec.window,
+      sessionId: b.id,
+      patientName: b.patient,
+      uhid: rec?.uhid || rec?.id || '2563-1024',
+      dialyzer: b.dialyzer || dialyzers[machine.id % dialyzers.length],
+      durationHours: `${b.duration || 4}h 00m`,
+      ufSummary: rec?.nurseForm?.ufTargetVsAchieved || 'Target 2.2L / Achieved 2.1L',
+      startFinishTime:
+        rec?.dialysisStartedAt
+          ? `${new Date(rec.dialysisStartedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })} - ${rec.dialysisFinishedAt ? new Date(rec.dialysisFinishedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : 'Ongoing'}`
+          : spec.window,
+      technician: tech,
+      nurse,
+      doctor: rec?.doctor || doc,
+      sessionOutcome: outcome,
+      lockReason: isLockedToday
+        ? machine.lockReason || 'Post-session safety HOLD pending cleaning & Doctor verification.'
+        : 'Session completed & cleared',
+    });
+  }
+
+  // 2. Live clinical records assigned directly to this machine today
+  for (const rec of clinicalRecords.filter(r => r.assignedMachineId === machine.id && r.sessionId)) {
+    const shiftCode = (rec.assignedShift || 'MR') as 'MR' | 'AF' | 'EV';
+    const dateKey = rec.dialysisStartedAt?.slice(0, 10) || rec.scheduledAt?.slice(0, 10) || todayIso;
+    if (dateKey > todayIso || slotMap.has(`${dateKey}::${shiftCode}`)) continue;
+    const spec = shiftSpecs.find(s => s.code === shiftCode) || shiftSpecs[0];
+    slotMap.set(`${dateKey}::${shiftCode}`, {
+      id: `sess-cr-${rec.id}-${dateKey}`,
+      isoDate: dateKey,
+      dateDisplay: fmtHistoryDate(dateKey),
+      shift: shiftCode,
+      shiftWindow: spec.window,
+      sessionId: rec.sessionId!,
+      patientName: rec.name,
+      uhid: rec.uhid || rec.id,
+      dialyzer: rec.doctorForm?.dialyserSpecification || dialyzers[machine.id % dialyzers.length],
+      durationHours: rec.nurseForm?.actualDuration || '4h 00m',
+      ufSummary: rec.nurseForm?.ufTargetVsAchieved || 'Target 2.3L / Achieved 2.2L',
+      startFinishTime: spec.window,
+      technician: tech,
+      nurse,
+      doctor: rec.doctor || doc,
+      sessionOutcome: rec.status === 'In Session' ? 'In Session' : rec.status === 'Completed' ? 'Completed' : 'Scheduled',
+      lockReason: rec.status === 'Completed' && machine.status === 'HOLD'
+        ? machine.lockReason || 'Completed — awaiting machine cleaning verification'
+        : 'Active / Scheduled clearance',
+    });
+  }
+
+  // 3. Complete day-by-day session ledger across all shifts up to present day
+  const days = recentOperatingDays(todayIso, 25);
+  days.forEach((isoDate, dayIdx) => {
+    const isToday = isoDate === todayIso;
+    const singleTodaySession =
+      machine.status === 'HOLD' ||
+      machine.status === 'PENDING VERIFICATION' ||
+      machine.status === 'MAINTENANCE' ||
+      Boolean(machine.adminLocked);
+    const activeShifts = isToday
+      ? shiftSpecs.slice(0, singleTodaySession ? 1 : 2)
+      : shiftSpecs.slice(0, (dayIdx + machine.id) % 4 === 0 ? 2 : 3);
+
+    activeShifts.forEach((spec, sIdx) => {
+      const key = `${isoDate}::${spec.code}`;
+      if (slotMap.has(key)) return;
+
+      const pat = roster[(dayIdx * 3 + sIdx + machine.id) % roster.length];
+      const seq = 100 + dayIdx * 3 + sIdx + 1;
+      const seedMatch = isToday && sIdx === 0 ? VERIFICATION_SEEDS[machine.id]?.session : undefined;
+      const sessId = seedMatch || createSessionId(pat.uhid, machine, isoDate, spec.code, seq);
+      const ufVal = (1.6 + ((dayIdx + sIdx + machine.id) % 12) * 0.1).toFixed(1);
+
+      let outcome: MachineSessionHistoryRow['sessionOutcome'] = 'Completed';
+      let lockReason = 'Completed & post-session cleaning verified';
+      if (isToday) {
+        if (sIdx === 0 && (machine.status === 'HOLD' || machine.status === 'PENDING VERIFICATION')) {
+          outcome = 'Held / Locked';
+          lockReason = machine.lockReason || (machine.status === 'PENDING VERIFICATION'
+            ? 'Cleaning submitted — awaiting Doctor verification unlock'
+            : 'Dialysis completed — machine locked on HOLD pending cleaning');
+        } else if (sIdx === 1 && machine.status === 'IN-SESSION') {
+          outcome = 'In Session';
+          lockReason = 'Treatment currently active in bay';
+        } else if (machine.status === 'MAINTENANCE' || machine.adminLocked) {
+          outcome = 'Held / Locked';
+          lockReason = machine.lockReason || 'Biomedical maintenance lock active';
+        }
+      }
+
+      slotMap.set(key, {
+        id: `sess-day-${machine.id}-${isoDate}-${spec.code}`,
+        isoDate,
+        dateDisplay: fmtHistoryDate(isoDate),
+        shift: spec.code,
+        shiftWindow: spec.window,
+        sessionId: sessId,
+        patientName: pat.name,
+        uhid: pat.uhid,
+        dialyzer: dialyzers[(dayIdx + sIdx + machine.id) % dialyzers.length],
+        durationHours: '4h 00m',
+        ufSummary: `Target ${ufVal}L / Achieved ${ufVal}L`,
+        startFinishTime: spec.window,
+        technician: tech,
+        nurse,
+        doctor: doc,
+        sessionOutcome: outcome,
+        lockReason,
+      });
+    });
+  });
+
+  const shiftOrder: Record<string, number> = { EV: 0, AF: 1, MR: 2 };
+  return [...slotMap.values()].sort(
+    (a, b) => b.isoDate.localeCompare(a.isoDate) || (shiftOrder[a.shift] ?? 9) - (shiftOrder[b.shift] ?? 9)
+  );
+}
+
+export function buildMachineCleaningLogs(
+  machine: Machine,
+  sessions: MachineSessionHistoryRow[],
+  evidence: Evidence | undefined,
+  queries: StaffQuery[],
+  todayIso: string
+): MachineCleaningLogRow[] {
+  const pad2 = (n: number) => String(n).padStart(2, '0');
+  const assetCode = machine.asset || `HD${pad2(machine.id)}`;
+  const seed = VERIFICATION_SEEDS[machine.id];
+  const defStaff = defaultMachineStaff(machine.id);
+  const cleanerDefault = evidence?.cleanedByName || seed?.tech || machine.technician || defStaff.technician || 'Assigned Technician';
+  const basePhoto = seed?.photo || 'https://images.unsplash.com/photo-1516549655169-df83a0774514?w=600&auto=format&fit=crop';
+  const livePhotos: MachineHistoryPhoto[] = [];
+  if (evidence?.photo) livePhotos.push({ label: 'External', src: evidence.photo });
+  else if (seed?.photo) livePhotos.push({ label: 'External', src: seed.photo });
+  if (evidence?.internalPhoto) livePhotos.push({ label: 'Internal', src: evidence.internalPhoto });
+  if (evidence?.environmentPhoto) livePhotos.push({ label: 'Environment', src: evidence.environmentPhoto });
+
+  const endTimeByShift: Record<string, string> = { MR: '11:25 AM', AF: '03:50 PM', EV: '08:20 PM' };
+  const logs: MachineCleaningLogRow[] = [];
+
+  // 1. Commissioning baseline log
+  logs.push({
+    id: `cln-init-${machine.id}`,
+    isoDate: '2025-11-01',
+    dateDisplay: fmtHistoryDate('2025-11-01'),
+    timeDisplay: '08:30 AM',
+    cleaningLogId: `CLN-${assetCode}-0001`,
+    linkedSessionId: `${assetCode}-INIT-0001`,
+    disinfectionType: 'Commissioning Thermal Citric 85°C + RO Pass',
+    runNumber: String(7000 + machine.id),
+    cleanedBy: cleanerDefault,
+    cleaningImages: [{ label: 'Commissioning', src: basePhoto }],
+    verificationStatus: 'Verified & Unlocked',
+    verifiedBy: 'Anitha Kumar (ADM-001)',
+    lockStatus: 'Unlocked',
+    lockReason: 'None — Initial biomedical disinfection verified',
+  });
+
+  // 2. Cleaning log paired to each historical / today completed or held session
+  sessions.forEach((sess, idx) => {
+    if (sess.sessionOutcome === 'In Session' || sess.sessionOutcome === 'Scheduled') return;
+    const isLatestToday = sess.isoDate === todayIso && idx === 0;
+    const runNo = isLatestToday && (evidence?.run || seed?.run)
+      ? evidence?.run || seed?.run || '8921'
+      : String(8900 - idx + machine.id);
+    const cycle = isLatestToday && (evidence?.cycle || seed?.cycle)
+      ? evidence?.cycle || seed?.cycle || 'Thermal Citric 85°C'
+      : idx % 3 === 0
+        ? 'Thermal Citric 85°C + Surface 1% Hypochlorite'
+        : 'Peracetic 0.2% Chemical + External Wipe';
+
+    let verStatus: MachineCleaningLogRow['verificationStatus'] = 'Verified & Unlocked';
+    let verifiedBy = idx % 2 === 0 ? 'Dr. Meera Raman (DOC-003)' : 'Dr. Arvind Kumar (DOC-004)';
+    let lockStatus: MachineCleaningLogRow['lockStatus'] = 'Unlocked';
+    let lockReason = 'Post-dialysis cleaning verified & machine released';
+    let imgs: MachineHistoryPhoto[] = [{ label: 'External', src: basePhoto }];
+
+    if (isLatestToday) {
+      imgs = livePhotos.length ? livePhotos : [{ label: 'External', src: basePhoto }];
+      if (machine.status === 'PENDING VERIFICATION') {
+        verStatus = 'Pending Verification';
+        verifiedBy = 'Pending Doctor Review';
+        lockStatus = 'Locked';
+        lockReason = machine.lockReason || 'Cleaning photos submitted — awaiting Doctor verification';
+      } else if (machine.status === 'HOLD') {
+        verStatus = 'Cleaning Due';
+        verifiedBy = 'Pending Cleaning Submission';
+        lockStatus = 'Locked';
+        lockReason = machine.lockReason || 'Post-session safety HOLD — dual disinfection due';
+      } else if (machine.status === 'MAINTENANCE' || machine.adminLocked) {
+        lockStatus = 'Maintenance Lock';
+        lockReason = machine.lockReason || 'Biomedical maintenance lock active';
+      }
+    }
+
+    logs.push({
+      id: `cln-sess-${sess.id}`,
+      isoDate: sess.isoDate,
+      dateDisplay: sess.dateDisplay,
+      timeDisplay: isLatestToday && seed?.time ? seed.time : endTimeByShift[sess.shift] || '11:25 AM',
+      cleaningLogId: `CLN-${assetCode}-${runNo}`,
+      linkedSessionId: sess.sessionId,
+      disinfectionType: cycle,
+      runNumber: runNo,
+      cleanedBy: sess.technician,
+      cleaningImages: imgs,
+      verificationStatus: verStatus,
+      verifiedBy,
+      lockStatus,
+      lockReason,
+    });
+  });
+
+  // 3. Cleaning complaints / correction threads from queries
+  for (const q of queries.filter(item => item.cleaning?.machineId === machine.id)) {
+    const imgs: MachineHistoryPhoto[] = q.messages.flatMap((m, mIdx) =>
+      (m.photos || []).map((p, pIdx) => ({ label: p.name || `Evidence ${mIdx + 1}.${pIdx + 1}`, src: p.data }))
+    );
+    const iso = q.messages[0]?.createdAt?.slice(0, 10) || todayIso;
+    logs.push({
+      id: `cln-q-${q.id}`,
+      isoDate: iso,
+      dateDisplay: fmtHistoryDate(iso),
+      timeDisplay: new Date(q.messages[0]?.createdAt || Date.now()).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
+      cleaningLogId: `CMP-${q.id.slice(0, 6).toUpperCase()}`,
+      linkedSessionId: q.cleaning?.status || 'Audit Thread',
+      disinfectionType: `${q.subject} · ${q.messages.length} thread message(s)`,
+      runNumber: evidence?.run || seed?.run || 'AUDIT',
+      cleanedBy: q.recipientName,
+      cleaningImages: imgs,
+      verificationStatus: q.cleaning?.status === 'Verified' ? 'Verified & Unlocked' : 'Complaint Raised',
+      verifiedBy: q.senderName,
+      lockStatus: q.cleaning?.status === 'Verified' ? 'Unlocked' : 'Locked',
+      lockReason: `Cleaning complaint: ${q.messages[0]?.body || 'Correction requested'}`,
+    });
+  }
+
+  return logs.sort((a, b) => b.isoDate.localeCompare(a.isoDate));
 }

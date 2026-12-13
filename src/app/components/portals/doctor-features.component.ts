@@ -1034,9 +1034,18 @@ export class DoctorPatientsComponent {
           Back to Analytics
         </button>
       }
-      <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
+        @if (state.role() === 'Quality') {
+          <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">View only</span>
+        }
+      </div>
       <p class="mb-4 mt-2 text-sm text-slate-600">
-        Review technician evidence and authorize the machine for its next treatment.
+        {{
+          state.role() === 'Quality'
+            ? 'Read-only view of the cleaning verification queue. Evidence can be inspected, but no actions can be taken.'
+            : 'Review technician evidence and authorize the machine for its next treatment.'
+        }}
       </p>
       @for (m of state.verificationQueue(); track m.id) {
         <div class="grid grid-cols-1 items-center gap-3 border-t border-slate-100 py-4 md:grid-cols-[minmax(0,1fr)_190px_190px]">

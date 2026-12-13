@@ -39,6 +39,7 @@ import { DialysisStateService } from '../../services/dialysis-state.service';
 import { CaseSheetA1A2FieldsComponent, createDefaultNurseForm } from '../shared/case-sheet-a1a2-fields.component';
 import { ICON_ADD_BTN_CLS, ICON_REMOVE_BTN_CLS } from '../shared/form-step-helpers';
 import { IconComponent } from '../shared/icon.component';
+import { downloadCaseSheetPdf, downloadDailyHdRecordPdf } from '../../utils/form-pdf-export';
 
 export type WorkspaceDocument = 'casesheet' | 'daily';
 export type RoleFilterMode = 'All' | 'OPD' | 'Nurse' | 'Doctor' | 'Technician';
@@ -254,16 +255,26 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
               All clinical sections are visible to every role. Only assigned roles can edit—Doctor can edit all fields.
             </p>
           </div>
-          <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
-            Step {{ activeStepNumber() }} of {{ filteredSections().length }}
-          </span>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="exportCaseSheetPdf()">
+              <app-icon name="download" className="h-3.5 w-3.5" />
+              Case Sheet PDF
+            </button>
+            <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="exportDailyHdPdf()">
+              <app-icon name="download" className="h-3.5 w-3.5" />
+              Daily HD PDF
+            </button>
+            <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+              Step {{ activeStepNumber() }} of {{ filteredSections().length }}
+            </span>
+          </div>
         </div>
 
-        <div class="mt-4 grid grid-cols-1 items-end gap-3 border-t border-slate-100 pt-4 lg:grid-cols-[auto_180px_minmax(0,1fr)]">
+        <div class="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
           <!-- Form Document Segmented Toggle -->
           <div class="grid min-w-0 gap-1.5">
             <span class="text-xs font-semibold text-slate-600">Document</span>
-            <div class="inline-flex h-11 w-fit max-w-full items-center rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
+            <div class="inline-flex h-10 w-fit max-w-full items-center rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
               <button
                 type="button"
                 (click)="selectDocument('casesheet')"
@@ -288,11 +299,11 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
           </div>
 
           <!-- Role Filter Dropdown -->
-          <label [class]="labelCls">
+          <label class="flex w-full sm:w-44 min-w-0 flex-col justify-between gap-1.5 text-xs font-semibold text-slate-700">
             Form View
             <select
               aria-label="Filter clinical sections by role"
-              [class]="selectControlCls"
+              [class]="selectControlCls + ' h-10! text-xs!'"
               [ngModel]="roleFilter()"
               (ngModelChange)="selectRoleFilter($event)"
             >
@@ -303,7 +314,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
           </label>
 
           <!-- Custom Section Dropdown with Lock / Edit / Eye Icons -->
-          <div class="relative grid min-w-0 gap-1.5" #sectionDropdownWrap>
+          <div class="relative grid w-full sm:w-72 max-w-full min-w-0 gap-1.5" #sectionDropdownWrap>
             <span class="text-xs font-semibold text-slate-700">Section</span>
             @if (currentMeta(); as activeMeta) {
               <button
@@ -312,21 +323,21 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 [attr.aria-expanded]="sectionMenuOpen()"
                 aria-label="Select clinical form section"
                 (click)="toggleSectionMenu($event)"
-                class="flex h-11 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-400 bg-white px-3.5 text-left text-sm font-medium text-slate-800 shadow-xs transition hover:border-[#c8aeb8] focus-visible:border-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]/20 cursor-pointer"
+                class="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-400 bg-white px-3 text-left text-xs font-medium text-slate-800 shadow-xs transition hover:border-[#c8aeb8] focus-visible:border-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]/20 cursor-pointer"
               >
                 <span class="min-w-0 truncate">{{ activeMeta.num }}. {{ activeMeta.shortTitle }}</span>
-                <span class="flex shrink-0 items-center gap-2">
+                <span class="flex shrink-0 items-center gap-1.5">
                   <span
                     [title]="sectionAccessBadge(activeMeta.id)"
                     [attr.aria-label]="sectionAccessBadge(activeMeta.id)"
-                    [class]="'inline-flex items-center gap-1 text-xs font-semibold ' + sectionAccessTone(activeMeta.id)"
+                    [class]="'inline-flex items-center gap-1 text-[11px] font-semibold ' + sectionAccessTone(activeMeta.id)"
                   >
-                    <app-icon [name]="sectionAccessIcon(activeMeta.id)" className="h-4 w-4" />
+                    <app-icon [name]="sectionAccessIcon(activeMeta.id)" className="h-3.5 w-3.5" />
                     @if (sectionAccessHint(activeMeta.id); as hint) {
                       <span class="hidden sm:inline">{{ hint }}</span>
                     }
                   </span>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4 shrink-0 text-[#6B1D2F] transition-transform" [class.rotate-180]="sectionMenuOpen()" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5 shrink-0 text-[#6B1D2F] transition-transform" [class.rotate-180]="sectionMenuOpen()" aria-hidden="true">
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </span>
@@ -337,7 +348,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
               <div
                 role="listbox"
                 aria-label="Clinical form sections"
-                class="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-80 overflow-y-auto rounded-2xl border border-[#e6dce1] bg-white p-1.5 shadow-elevated"
+                class="absolute left-0 right-0 top-full z-40 mt-1.5 max-h-64 min-w-[270px] overflow-y-auto rounded-2xl border border-[#e6dce1] bg-white p-1.5 shadow-elevated"
               >
                 @for (sec of filteredSections(); track sec.id) {
                   @let selected = sec.id === activeSection();
@@ -347,7 +358,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     [attr.aria-selected]="selected"
                     (click)="pickSectionFromMenu(sec.id)"
                     [class]="
-                      'flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition cursor-pointer ' +
+                      'flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-xs transition cursor-pointer ' +
                       (selected ? 'bg-[#f7e7ed] font-semibold text-[#6B1D2F]' : 'text-slate-700 hover:bg-[#faf1f4] hover:text-[#411522]')
                     "
                   >
@@ -1710,7 +1721,7 @@ export class PatientFormsWorkspaceComponent {
 
   canEditSection(id: WorkspaceSectionId): boolean {
     const r = this.role();
-    if (!r || r === 'Admin' || r === 'Patient') return false;
+    if (!r || r === 'Admin' || r === 'Patient' || r === 'Quality') return false;
     if (id === 'cs_header' || id === 'daily_header' || id === 'daily_turnover') return false;
     if (r === 'Doctor') return true;
     switch (id) {
@@ -1925,6 +1936,15 @@ export class PatientFormsWorkspaceComponent {
       ...this.nurseForm(),
       [stampKey]: actor,
       [timeKey]: now,
+      ...(tag === 'intradialytic' && this.role() === 'Nurse'
+        ? { medicationsUpdatedBy: actor, medicationsUpdatedAt: now, complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
+        : {}),
+      ...(tag === 'intradialytic' && this.role() === 'Technician'
+        ? { complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
+        : {}),
+      ...(tag === 'intradialytic' && this.role() === 'Doctor'
+        ? { medicationsUpdatedBy: actor, medicationsUpdatedAt: now, complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
+        : {}),
     };
     const nextTech =
       tag === 'e1' && nextNurse.e1Checks
@@ -1962,7 +1982,44 @@ export class PatientFormsWorkspaceComponent {
 
   saveTechSection(label: string): void {
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
-    this.state.saveUnifiedFormPatch(this.patient(), { technicianForm: this.techForm() }, label);
+    const now = new Date().toISOString();
+    const isPreUse = label.toLowerCase().includes('pre-use');
+    const nextTech: TechnicianFormData = {
+      ...this.techForm(),
+      submittedBy: actor,
+      ...(isPreUse
+        ? { preUseUpdatedBy: actor, preUseUpdatedAt: now }
+        : { equipmentUpdatedBy: actor, equipmentUpdatedAt: now }),
+    };
+    this.techForm.set(nextTech);
+    this.state.saveUnifiedFormPatch(this.patient(), { technicianForm: nextTech }, label);
     this.saveMessage.set(`${label} saved by ${actor}.`);
+  }
+
+  exportCaseSheetPdf(): void {
+    downloadCaseSheetPdf({
+      patient: this.patient(),
+      nurseForm: this.nurseForm(),
+      doctorForm: this.doctorForm(),
+      techForm: this.techForm(),
+      machines: this.machines(),
+      bookings: this.bookings(),
+      signOffRows: this.medicalSignOffRows(),
+    });
+    this.state.showToast('Downloaded Unified Longitudinal Case Sheet PDF (6 pages).');
+  }
+
+  exportDailyHdPdf(): void {
+    downloadDailyHdRecordPdf({
+      patient: this.patient(),
+      nurseForm: this.nurseForm(),
+      doctorForm: this.doctorForm(),
+      techForm: this.techForm(),
+      machines: this.machines(),
+      bookings: this.bookings(),
+      turnover: this.turnoverSummary(),
+      dailySignOff: this.dailySignOffSummary(),
+    });
+    this.state.showToast('Downloaded B1 Daily Haemodialysis Record PDF (4 pages).');
   }
 }

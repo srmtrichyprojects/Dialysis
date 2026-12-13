@@ -55,6 +55,7 @@ import {
   UsersPageComponent,
 } from './components/portals/admin-portal.component';
 import { PatientPagesComponent, PatientPassportComponent } from './components/portals/patient-portal.component';
+import { QualityAnalyticsComponent, QualityPatientProfilesComponent } from './components/portals/quality-portal.component';
 
 @Component({
   selector: 'app-root',
@@ -94,6 +95,8 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
     ClinicalSettingsComponent,
     PatientPassportComponent,
     PatientPagesComponent,
+    QualityAnalyticsComponent,
+    QualityPatientProfilesComponent,
   ],
   template: `
     @if (!state.role()) {
@@ -360,6 +363,14 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
               <app-cleaning-verification-view />
             }
 
+            <!-- QUALITY PORTAL -->
+            @if (state.role() === 'Quality' && state.view() === 'Analytics') {
+              <app-quality-analytics />
+            }
+            @if (state.role() === 'Quality' && state.view() === 'Patient Profiles') {
+              <app-quality-patient-profiles />
+            }
+
             <!-- DOCTOR PORTAL -->
             @if (state.role() === 'Doctor' && state.view() === 'Patients queue') {
               <app-clinical-worklist worklistRole="Doctor" />
@@ -534,20 +545,26 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
 
             @if (state.modal() === 'Cleaning verification') {
               <div class="space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    [class]="primaryCls"
-                    [disabled]="!state.selectedCleaner() || hasActiveComplaintOnSelected()"
-                    (click)="complaintDraft.set(''); state.cleaningComplaintOpen.set(true)"
-                  >
-                    <app-icon name="log" className="h-4 w-4" />
-                    Raise Complaint
-                  </button>
-                  <span class="text-sm text-slate-600">
-                    {{ state.selectedCleaner() ? 'To: ' + state.selectedCleaner()!.name : 'Cleaning technician not recorded' }}
-                  </span>
-                </div>
+                @if (state.role() === 'Doctor') {
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      [class]="primaryCls"
+                      [disabled]="!state.selectedCleaner() || hasActiveComplaintOnSelected()"
+                      (click)="complaintDraft.set(''); state.cleaningComplaintOpen.set(true)"
+                    >
+                      <app-icon name="log" className="h-4 w-4" />
+                      Raise Complaint
+                    </button>
+                    <span class="text-sm text-slate-600">
+                      {{ state.selectedCleaner() ? 'To: ' + state.selectedCleaner()!.name : 'Cleaning technician not recorded' }}
+                    </span>
+                  </div>
+                } @else {
+                  <p class="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium text-slate-700">
+                    View-only audit mode · Evidence can be inspected, but no verification or complaint actions can be taken.
+                  </p>
+                }
 
                 @if (state.cleaningUnlockBlocked()) {
                   <p role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm font-medium text-red-800">
@@ -603,38 +620,40 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
                   {{ cleanerAttributionText() }}
                 </p>
 
-                @for (checkLabel of inspectionChecklist; track checkLabel) {
-                  <label class="flex min-h-11 items-center gap-3 text-sm">
-                    <input
-                      type="checkbox"
-                      [checked]="state.inspections().includes(checkLabel)"
-                      (change)="toggleInspection(checkLabel, $any($event.target).checked)"
-                      class="h-5 w-5 accent-emerald-700"
-                    />
-                    {{ checkLabel }}
+                @if (state.role() === 'Doctor') {
+                  @for (checkLabel of inspectionChecklist; track checkLabel) {
+                    <label class="flex min-h-11 items-center gap-3 text-sm">
+                      <input
+                        type="checkbox"
+                        [checked]="state.inspections().includes(checkLabel)"
+                        (change)="toggleInspection(checkLabel, $any($event.target).checked)"
+                        class="h-5 w-5 accent-emerald-700"
+                      />
+                      {{ checkLabel }}
+                    </label>
+                  }
+
+                  <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                    Session ID (automatically fetched)
+                    <input readonly [value]="state.generatedUnlockSession()" [class]="inputCls + ' bg-slate-50 font-mono'" />
                   </label>
+
+                  <button
+                    type="button"
+                    [disabled]="
+                      state.role() !== 'Doctor' ||
+                      state.cleaningUnlockBlocked() ||
+                      state.selectedMachine().status !== 'PENDING VERIFICATION' ||
+                      state.inspections().length < 2 ||
+                      !state.generatedUnlockSession()
+                    "
+                    [class]="(state.inspections().length === 2 && state.generatedUnlockSession() ? greenCls : btnCls) + ' w-full'"
+                    (click)="state.verifyCleaningMachine()"
+                  >
+                    <app-icon [name]="state.inspections().length === 2 ? 'check' : 'lock'" />
+                    Verify &amp; Unlock Machine
+                  </button>
                 }
-
-                <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
-                  Session ID (automatically fetched)
-                  <input readonly [value]="state.generatedUnlockSession()" [class]="inputCls + ' bg-slate-50 font-mono'" />
-                </label>
-
-                <button
-                  type="button"
-                  [disabled]="
-                    state.role() !== 'Doctor' ||
-                    state.cleaningUnlockBlocked() ||
-                    state.selectedMachine().status !== 'PENDING VERIFICATION' ||
-                    state.inspections().length < 2 ||
-                    !state.generatedUnlockSession()
-                  "
-                  [class]="(state.inspections().length === 2 && state.generatedUnlockSession() ? greenCls : btnCls) + ' w-full'"
-                  (click)="state.verifyCleaningMachine()"
-                >
-                  <app-icon [name]="state.inspections().length === 2 ? 'check' : 'lock'" />
-                  Verify &amp; Unlock Machine
-                </button>
               </div>
             }
 
@@ -644,6 +663,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
                 [canEdit]="state.role() === 'Admin'"
                 (saveStaff)="onUpdateMachineStaff($event)"
                 (viewLockReason)="state.modal.set('Machine lock reason')"
+                (openHistory)="openSelectedMachineHistory()"
               />
             }
 
@@ -749,7 +769,7 @@ export class App {
   readonly showPageHeader = computed(() => {
     const r = this.state.role();
     const v = this.state.view();
-    return v !== 'Analytics' && !((r === 'OPD' || r === 'Doctor') && v === 'Patients queue');
+    return !(r === 'Admin' && v === 'Analytics') && !((r === 'OPD' || r === 'Doctor') && v === 'Patients queue');
   });
 
   readonly pageHeading = computed(() => {
@@ -772,7 +792,7 @@ export class App {
     ];
   });
 
-  readonly nonPatientRole = computed<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin'>(() => {
+  readonly nonPatientRole = computed<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality'>(() => {
     const r = this.state.role();
     return r && r !== 'Patient' ? r : 'Doctor';
   });
@@ -819,6 +839,12 @@ export class App {
 
   closeModal(): void {
     this.state.modal.set('');
+  }
+
+  openSelectedMachineHistory(): void {
+    const id = this.state.selectedMachineId();
+    this.state.modal.set('');
+    this.state.historyMachineId.set(id);
   }
 
   toggleInspection(label: string, checked: boolean): void {

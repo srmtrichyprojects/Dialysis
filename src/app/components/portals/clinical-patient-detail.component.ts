@@ -1145,7 +1145,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
 })
 export class ClinicalPatientDetailComponent implements OnInit {
   readonly patient = input.required<ClinicalRecord>();
-  readonly role = input.required<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin'>();
+  readonly role = input.required<'OPD' | 'Nurse' | 'Doctor' | 'Technician' | 'Admin' | 'Quality'>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
 
@@ -1243,7 +1243,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
   isDoctor = () => this.role() === 'Doctor';
   isNurse = () => this.role() === 'Nurse';
   isTechnician = () => this.role() === 'Technician';
-  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin';
+  isReadOnly = () => this.role() === 'Technician' || this.role() === 'Admin' || this.role() === 'Quality';
   inpatient = () => isInpatientRecord(this.patient());
   isDemographicsValid = () => validDemographics(this.patient());
   isVitalsValid = () => validVitals(this.patient().vitals);

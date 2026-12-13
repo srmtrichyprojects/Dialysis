@@ -36,6 +36,7 @@ import { BadgeComponent } from '../shared/badge.component';
 import { DialogComponent } from '../shared/dialog.component';
 import { EmptyStateArtComponent } from '../shared/empty-state-art.component';
 import { IconComponent } from '../shared/icon.component';
+import { MachineHistoryLandingComponent } from './machine-history-landing.component';
 
 @Component({
   selector: 'app-overview-charts',
@@ -255,8 +256,11 @@ export class OverviewChartsComponent {
 @Component({
   selector: 'app-machine-floor',
   standalone: true,
-  imports: [FormsModule, BadgeComponent, IconComponent],
+  imports: [FormsModule, BadgeComponent, IconComponent, MachineHistoryLandingComponent],
   template: `
+    @if (historyMachine(); as hm) {
+      <app-machine-history-landing [machine]="hm" (back)="state.historyMachineId.set(null)" />
+    } @else {
     <section [class]="panelCls">
       <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
         <div>
@@ -300,18 +304,34 @@ export class OverviewChartsComponent {
         @for (m of filteredMachines(); track m.id) {
           <article
             tabindex="0"
-            [attr.aria-label]="'View HD-' + m.id + ' assigned staff details'"
-            (click)="openStaffDetails(m.id)"
-            (keydown.enter)="openStaffDetails(m.id)"
-            class="min-w-0 cursor-pointer rounded-2xl border border-[#e7e1e6] bg-white p-4 shadow-sm transition-all duration-200 hover:border-[#cdb2bd] hover:shadow-surface"
+            [attr.aria-label]="'Select HD-' + m.id + ' machine tile'"
+            (click)="selectTile(m.id)"
+            (keydown.enter)="selectTile(m.id)"
+            [class]="
+              'min-w-0 cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition-all duration-200 hover:border-[#cdb2bd] hover:shadow-surface ' +
+              (activeTileId() === m.id ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : 'border-[#e7e1e6]')
+            "
           >
-            <div class="mb-4 flex items-center justify-between">
+            <div class="mb-4 flex items-center justify-between gap-2">
               <span [class]="'rounded-lg border p-2 ' + statusTone(m.status)">
                 <app-icon name="machine" />
               </span>
-              <span [title]="poolCategoryLabel(m.pool)" class="rounded-md bg-[#f7edf0] px-2 py-1 text-xs font-semibold text-[#6B1D2F]">
-                {{ poolDisplayName(m.pool) }}
-              </span>
+              <div class="flex items-center gap-1.5">
+                @if (activeTileId() === m.id) {
+                  <button
+                    type="button"
+                    title="Open full machine history report"
+                    [attr.aria-label]="'Open full history for HD-' + pad(m.id)"
+                    (click)="$event.stopPropagation(); openHistoryLanding(m.id)"
+                    class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#6B1D2F] bg-[#6B1D2F] text-white shadow-xs transition hover:bg-[#541624] cursor-pointer"
+                  >
+                    <app-icon name="clock" className="h-4 w-4" />
+                  </button>
+                }
+                <span [title]="poolCategoryLabel(m.pool)" class="rounded-md bg-[#f7edf0] px-2 py-1 text-xs font-semibold text-[#6B1D2F]">
+                  {{ poolDisplayName(m.pool) }}
+                </span>
+              </div>
             </div>
             <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
             <p class="mt-1 text-sm font-medium text-slate-700">{{ poolShort(m.pool) }}</p>
@@ -373,6 +393,7 @@ export class OverviewChartsComponent {
         </table>
       </div>
     </details>
+    }
   `,
 })
 export class MachineFloorComponent {
@@ -384,6 +405,12 @@ export class MachineFloorComponent {
   readonly groupNames = MACHINE_GROUP_NAMES;
   readonly poolTabs = ['All', ...MACHINE_GROUP_NAMES];
   readonly statuses = ['All', 'READY', 'IN-SESSION', 'HOLD', 'PENDING VERIFICATION', 'MAINTENANCE'];
+  readonly activeTileId = signal<number | null>(null);
+
+  readonly historyMachine = computed(() => {
+    const id = this.state.historyMachineId();
+    return id ? this.state.machines().find(m => m.id === id) || null : null;
+  });
 
   readonly filteredMachines = computed(() => {
     const p = this.state.pool();
@@ -454,10 +481,22 @@ export class MachineFloorComponent {
     return defaultMachineStaff(id);
   }
 
+  selectTile(id: number): void {
+    this.activeTileId.set(id);
+    this.state.selectedMachineId.set(id);
+  }
+
   openStaffDetails(id: number): void {
+    this.activeTileId.set(id);
     this.state.selectedMachineId.set(id);
     this.state.inspections.set([]);
     this.state.modal.set('Machine Staff Details');
+  }
+
+  openHistoryLanding(id: number): void {
+    this.activeTileId.set(id);
+    this.state.selectedMachineId.set(id);
+    this.state.historyMachineId.set(id);
   }
 }
 
@@ -603,12 +642,18 @@ export class MachineHistoryComponent {
           <h4 class="text-base font-semibold text-slate-900">Assigned Clinical Staff</h4>
           <p class="mt-0.5 text-xs text-slate-600">Prefixed care team responsible for this machine</p>
         </div>
-        @if (canEdit() && !editing()) {
-          <button type="button" [class]="btnCls" (click)="startEdit()">
-            <app-icon name="settings" className="h-4 w-4" />
-            Edit Staff
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" [class]="btnCls" (click)="openHistory.emit()">
+            <app-icon name="clock" className="h-4 w-4" />
+            Machine History
           </button>
-        }
+          @if (canEdit() && !editing()) {
+            <button type="button" [class]="btnCls" (click)="startEdit()">
+              <app-icon name="settings" className="h-4 w-4" />
+              Edit Staff
+            </button>
+          }
+        </div>
       </div>
 
       @if (!editing()) {
@@ -689,6 +734,7 @@ export class MachineStaffDetailsComponent {
   readonly canEdit = input<boolean>(true);
   readonly saveStaff = output<{ technician: string; nurse: string; pgDoctor: string; jrDoctor: string }>();
   readonly viewLockReason = output<void>();
+  readonly openHistory = output<void>();
 
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;

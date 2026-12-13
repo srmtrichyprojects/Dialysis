@@ -1,0 +1,6 @@
+@TsrmDialysisApi_HostAddress = http://localhost:5024
+
+GET {{TsrmDialysisApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

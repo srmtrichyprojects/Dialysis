@@ -474,21 +474,37 @@ export class LoginComponent {
     this.forgotError.set('');
   }
 
-  submit(event: Event): void {
+  async submit(event: Event): Promise<void> {
     event.preventDefault();
     const id = this.loginId().trim();
-    const staff: Role | undefined = ROLES.find(
-      r => r !== 'Patient' && r.toLowerCase() === id.toLowerCase()
-    );
+    const pw = this.loginPassword();
     if (!id) {
       this.loginError.set('Enter a staff role or patient UHID.');
       return;
     }
-    if (staff && this.loginPassword() !== '12345') {
+
+    const auth = await this.state.authenticateWithBackend(id, pw);
+    if (!auth.offline) {
+      if (!auth.ok || !auth.role) {
+        this.loginError.set(auth.message || 'Incorrect password. Please try again.');
+        return;
+      }
+      this.loginError.set('');
+      this.loginPassword.set('');
+      this.loginId.set('');
+      this.showPassword.set(false);
+      this.state.login(auth.role);
+      return;
+    }
+
+    const staff: Role | undefined = ROLES.find(
+      r => r !== 'Patient' && r.toLowerCase() === id.toLowerCase()
+    );
+    if (staff && pw !== '12345') {
       this.loginError.set('Incorrect password. Please try again.');
       return;
     }
-    if (!staff && !/^[0-9]{10}$/.test(this.loginPassword())) {
+    if (!staff && !/^[0-9]{10}$/.test(pw)) {
       this.loginError.set('For patient access, enter a mobile number with exactly 10 digits as the password.');
       return;
     }

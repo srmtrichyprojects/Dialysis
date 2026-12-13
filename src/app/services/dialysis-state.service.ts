@@ -54,10 +54,10 @@ import {
   releaseAdminMachineLock,
   requiredClinicalReports,
   roleLabel,
-  saveFile,
   shiftCodeFromText,
   validOrderId,
 } from '../models/dialysis.models';
+import { downloadBrandedExcel } from '../utils/excel-export';
 
 function loadLocal<T>(key: string, initial: T, normalize?: (val: T) => T): T {
   try {
@@ -88,6 +88,7 @@ export class DialysisStateService {
   readonly readRoleNotices = signal<Record<string, boolean>>({});
   readonly modal = signal('');
   readonly selectedMachineId = signal(3);
+  readonly historyMachineId = signal<number | null>(null);
   readonly toast = signal('');
   readonly search = signal('');
   readonly pool = signal('All');
@@ -263,13 +264,21 @@ export class DialysisStateService {
     });
   });
 
+  readonly backendConnected = signal(false);
+  readonly backendStatus = signal<'connecting' | 'connected' | 'offline'>('connecting');
+
   private toastTimer?: ReturnType<typeof setTimeout>;
   private countdownTimer?: ReturnType<typeof setInterval>;
+  private syncTimer?: ReturnType<typeof setTimeout>;
+  private hydratingFromBackend = false;
+  private backendReady = false;
+  private lastSyncedJson = '';
   private lastClinicalRaw = '';
 
   constructor() {
     this.seedInitialState();
     this.restoreDeepLinkIfLoggedIn();
+    void this.initBackend();
 
     effect(() => {
       const records = this.clinicalRecords();
@@ -291,6 +300,14 @@ export class DialysisStateService {
     effect(() => saveLocal('tsr-query-identity-v1', this.queryIdentity()));
     effect(() => saveLocal('tsr-users-v1', this.users()));
     effect(() => saveLocal('tsr-machine-access-requests-v1', this.accessRequests()));
+    effect(() => saveLocal('tsr-staff-queries-v1', this.queries()));
+    effect(() => saveLocal('tsr-patient-reports-1024', this.patientReports()));
+
+    effect(() => {
+      const snapshot = this.buildBackendPayload();
+      if (this.hydratingFromBackend || !this.backendReady) return;
+      this.scheduleBackendSync(snapshot);
+    });
 
     effect(() => {
       const m4Status = this.machines()[3]?.status;
@@ -304,6 +321,133 @@ export class DialysisStateService {
         }, 1000);
       }
     });
+  }
+
+  private buildBackendPayload() {
+    const evEntries = Object.entries(this.evidence()).map(([k, v]) => [String(k), v]);
+    return {
+      clinicalRecords: this.clinicalRecords(),
+      machines: this.storedMachines(),
+      bookings: this.bookings(),
+      evidence: Object.fromEntries(evEntries),
+      logs: this.logs(),
+      users: this.users(),
+      queries: this.queries(),
+      accessRequests: this.accessRequests(),
+      patientReports: this.patientReports(),
+      attention: this.attention(),
+      cleared: this.cleared(),
+      intakes: this.intakes(),
+    };
+  }
+
+  private async initBackend(): Promise<void> {
+    if (typeof fetch === 'undefined') return;
+    try {
+      const res = await fetch('/api/bootstrap', { cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (data?.seeded) {
+        this.hydratingFromBackend = true;
+        try {
+          if (Array.isArray(data.clinicalRecords)) {
+            this.clinicalRecords.set(normalizeClinicalRecords(data.clinicalRecords));
+          }
+          if (Array.isArray(data.machines) && data.machines.length) {
+            this.storedMachines.set(
+              data.machines.map((m: Machine) => {
+                const defaults = defaultMachineStaff(m.id);
+                return {
+                  ...m,
+                  pool: m.id > 27 ? m.pool : categoryForMachine(m.id).key,
+                  technician: m.technician || defaults.technician,
+                  nurse: m.nurse || defaults.nurse,
+                  pgDoctor: m.pgDoctor || defaults.pgDoctor,
+                  jrDoctor: m.jrDoctor || defaults.jrDoctor,
+                };
+              })
+            );
+          }
+          if (Array.isArray(data.bookings)) this.bookings.set(data.bookings);
+          if (data.evidence && typeof data.evidence === 'object') {
+            const mapped: Record<number, Evidence> = {};
+            for (const [k, v] of Object.entries(data.evidence)) {
+              const id = Number(k);
+              if (Number.isFinite(id) && v) mapped[id] = v as Evidence;
+            }
+            this.evidence.set(mapped);
+          }
+          if (Array.isArray(data.logs)) this.logs.set(data.logs);
+          if (Array.isArray(data.users) && data.users.length) this.users.set(data.users);
+          if (Array.isArray(data.queries)) this.queries.set(data.queries);
+          if (Array.isArray(data.accessRequests)) this.accessRequests.set(data.accessRequests);
+          if (Array.isArray(data.patientReports)) this.patientReports.set(data.patientReports);
+          if (Array.isArray(data.attention)) this.attention.set(data.attention);
+          if (Array.isArray(data.cleared)) this.cleared.set(data.cleared);
+          if (Array.isArray(data.intakes)) this.intakes.set(data.intakes);
+        } finally {
+          this.hydratingFromBackend = false;
+        }
+        this.lastSyncedJson = JSON.stringify(this.buildBackendPayload());
+      } else {
+        const seedPayload = this.buildBackendPayload();
+        const seedRes = await fetch('/api/bootstrap/seed', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(seedPayload),
+        });
+        if (!seedRes.ok) throw new Error(`Seed HTTP ${seedRes.status}`);
+        this.lastSyncedJson = JSON.stringify(seedPayload);
+      }
+      this.backendReady = true;
+      this.backendConnected.set(true);
+      this.backendStatus.set('connected');
+    } catch {
+      this.backendConnected.set(false);
+      this.backendStatus.set('offline');
+    }
+  }
+
+  private scheduleBackendSync(snapshot: ReturnType<DialysisStateService['buildBackendPayload']>): void {
+    const serialized = JSON.stringify(snapshot);
+    if (serialized === this.lastSyncedJson) return;
+    if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.syncTimer = setTimeout(async () => {
+      try {
+        const res = await fetch('/api/state/sync', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: serialized,
+        });
+        if (res.ok) {
+          this.lastSyncedJson = serialized;
+          this.backendConnected.set(true);
+          this.backendStatus.set('connected');
+        }
+      } catch {
+        this.backendStatus.set('offline');
+      }
+    }, 150);
+  }
+
+  async authenticateWithBackend(
+    loginId: string,
+    password: string
+  ): Promise<{ ok: boolean; role?: Role; message?: string; offline?: boolean }> {
+    try {
+      const res = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ loginId, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        return { ok: false, message: data?.message || 'Invalid credentials.' };
+      }
+      return { ok: true, role: data.role as Role };
+    } catch {
+      return { ok: false, offline: true };
+    }
   }
 
   private seedInitialState(): void {
@@ -373,6 +517,7 @@ export class DialysisStateService {
     this.cleaningComplaintOpen.set(false);
     this.profileRecord.set(null);
     this.profileInitialTab.set(0);
+    this.historyMachineId.set(null);
   }
 
   private restoreDeepLinkIfLoggedIn(): void {
@@ -414,6 +559,7 @@ export class DialysisStateService {
     this.search.set('');
     this.drawer.set(false);
     this.notificationsOpen.set(false);
+    this.historyMachineId.set(null);
   }
 
   addLog(action: string, detail: string): void {
@@ -452,6 +598,7 @@ export class DialysisStateService {
 
   updateClinical(record: ClinicalRecord): void {
     const currentRole = this.role();
+    if (currentRole === 'Quality') return;
     this.clinicalRecords.update(curr => {
       const existing = curr.find(p => p.id === record.id);
       let safeRecord = record;
@@ -1039,14 +1186,17 @@ export class DialysisStateService {
 
   actorDisplay(role: Role | null): string {
     if (!role) return 'Staff';
-    if (role === 'OPD') return 'OPD Coordinator';
-    if (role === 'Admin') return 'Admin';
     const id = this.queryIdentity()[role];
     const person = this.queryPeople().find(p => p.id === id && p.role === role) || this.queryPeople().find(p => p.role === role);
-    return person ? `${person.name} (${person.id})` : role;
+    if (person) return `${person.name} (${person.id})`;
+    if (role === 'OPD') return 'Priya Srinivasan (OPD-014)';
+    if (role === 'Admin') return 'Anitha Kumar (ADM-001)';
+    if (role === 'Quality') return 'Dr. Kavya Nair (QLT-001)';
+    return role;
   }
 
   reserveSlot(record: ClinicalRecord, booking: Booking): void {
+    if (this.role() === 'Quality') return;
     const assignedShift = shiftCodeFromText(booking.shift) || record.assignedShift;
     this.updateClinical({
       ...record,
@@ -1065,7 +1215,7 @@ export class DialysisStateService {
     const r = this.role();
     if (m?.status === 'HOLD' || m?.adminLocked) {
       this.modal.set('Machine lock reason');
-    } else if (r === 'Doctor') {
+    } else if (r === 'Doctor' || (r === 'Quality' && m?.status === 'PENDING VERIFICATION')) {
       this.modal.set('Cleaning verification');
     } else {
       this.modal.set('Machine history');
@@ -1360,16 +1510,15 @@ export class DialysisStateService {
   }
 
   exportLogs(): void {
-    const csv =
-      'Timestamp,User,Action,Details\n' +
-      this.logs()
-        .map(l =>
-          [l.time, l.user, machineStatusText(l.action), machineStatusText(l.detail)]
-            .map(s => `"${s.replace(/"/g, '""')}"`)
-            .join(',')
-        )
-        .join('\n');
-    saveFile(csv, 'dialysis-audit.csv', 'text/csv');
+    downloadBrandedExcel({
+      filename: 'dialysis-activity-logs.xlsx',
+      sheetName: 'Activity Logs',
+      title: 'DIALYSIS SAFETY CHAIN - SYSTEM ACTIVITY & AUDIT LOGS',
+      subtitle: `Generated: ${new Date().toLocaleString()} | Entries: ${this.logs().length}`,
+      headers: ['Timestamp', 'User / Employee ID', 'Action', 'Details'],
+      rows: this.logs().map(l => [l.time, l.user, machineStatusText(l.action), machineStatusText(l.detail)]),
+    });
+    this.showToast('Downloaded dialysis-activity-logs.xlsx');
   }
 
   addPatientReport(report: PatientReport): boolean {
