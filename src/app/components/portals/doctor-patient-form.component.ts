@@ -122,6 +122,7 @@ function buildInitialDoctorForm(
     prescriptionFirstIssued: '',
     reviewedDate: '',
     frequencyDays: '',
+    nextHdDate: '',
     assignedShift: [],
     modality: '',
     membrane: '',
@@ -582,17 +583,39 @@ function buildInitialDoctorForm(
                   Frequency days
                   <input
                     type="text"
+                    list="doctor-frequency-options"
                     [disabled]="isFrozen()"
                     [readOnly]="isFrozen()"
                     [class]="fieldCls('precautions', form().frequencyDays)"
                     [attr.data-invalid]="showError('precautions', form().frequencyDays) ? 'true' : null"
                     [ngModel]="form().frequencyDays"
                     (ngModelChange)="setField('frequencyDays', $event)"
-                    placeholder="e.g. 3 days/week"
+                    placeholder="e.g. Alternate days (Mon/Wed/Fri) or 3 days/week"
                   />
+                  <datalist id="doctor-frequency-options">
+                    <option value="Alternate days (Mon / Wed / Fri)"></option>
+                    <option value="Alternate days (Tue / Thu / Sat)"></option>
+                    <option value="Every 2 days"></option>
+                    <option value="3 days/week"></option>
+                    <option value="2 days/week"></option>
+                    <option value="Daily"></option>
+                    <option value="Weekly"></option>
+                  </datalist>
                   @if (showError('precautions', form().frequencyDays)) {
                     <span class="text-xs font-medium text-red-600">Required</span>
                   }
+                </label>
+
+                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                  Next scheduled dialysis date
+                  <input
+                    type="date"
+                    [disabled]="isFrozen()"
+                    [readOnly]="isFrozen()"
+                    [class]="inputCls"
+                    [ngModel]="form().nextHdDate || ''"
+                    (ngModelChange)="setField('nextHdDate', $event)"
+                  />
                 </label>
 
                 <fieldset class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
@@ -1353,6 +1376,7 @@ export class DoctorPatientFormComponent {
       prescriptionFirstIssued: '',
       reviewedDate: '',
       frequencyDays: '',
+      nextHdDate: '',
       assignedShift: [],
       modality: '',
       membrane: '',

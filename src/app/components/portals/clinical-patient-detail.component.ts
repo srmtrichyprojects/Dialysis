@@ -19,10 +19,13 @@ import {
   TechnicianFormData,
   Booking as BookingType,
   isInpatientRecord,
+  isIntradialyticSectionOpen,
+  isPostDialyticSectionOpen,
   machinePoolName,
   machinePoolText,
   normalizePrescribedMedications,
   patientCriticalAlert,
+  patientNextSchedules,
   pendingClinical,
   prescribedClinical,
   requiredClinicalReports,
@@ -38,9 +41,7 @@ import { ClinicalSchedulingModalComponent } from '../shared/clean-scheduling-cal
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
 import { PatientQrDialogComponent } from '../shared/patient-qr-dialog.component';
-import { DoctorPatientFormComponent } from './doctor-patient-form.component';
-import { NursePatientFormComponent } from './nurse-patient-form.component';
-import { TechnicianPatientFormComponent } from './technician-patient-form.component';
+import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-forms-workspace.component';
 
 @Component({
   selector: 'app-clinical-patient-detail',
@@ -51,15 +52,13 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
     ClinicalStatusComponent,
     DialogComponent,
     ClinicalSchedulingModalComponent,
-    DoctorPatientFormComponent,
-    NursePatientFormComponent,
-    TechnicianPatientFormComponent,
+    PatientFormsWorkspaceComponent,
     PatientQrDialogComponent,
     SafeUrlPipe,
   ],
   template: `
     <div class="space-y-5">
-      <div class="flex items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           aria-label="Back to Patient List"
@@ -69,16 +68,28 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
         >
           <app-icon name="chevron" />
         </button>
-        @if (isNurse() || isDoctor() || isTechnician()) {
-          <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          @if (showIntradialyticFormBtn()) {
+            <button type="button" [class]="primaryCls" (click)="openSpecificFormSection('daily_intradialytic')">
+              <app-icon name="heart" className="h-4 w-4" />Intradialytic form
+            </button>
+          }
+          @if (showPostDialyticFormBtn()) {
+            <button type="button" [class]="greenCls" (click)="openSpecificFormSection('daily_post')">
+              <app-icon name="check" className="h-4 w-4" />Post dialytic form
+            </button>
+          }
+          @if (isOPD() || isNurse() || isDoctor() || isTechnician()) {
             <button type="button" [class]="btnCls" (click)="qrOpen.set(true)">
               <app-icon name="grid" className="h-4 w-4" />Show QR
             </button>
+          }
+          @if (tab() !== 5) {
             <button type="button" [class]="primaryCls" (click)="tab.set(5)">
               Open Form<app-icon name="arrow" className="h-4 w-4" />
             </button>
-          </div>
-        }
+          }
+        </div>
       </div>
 
       @if (!isDemographicsValid()) {
@@ -124,12 +135,32 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
         </section>
       }
 
-      <header class="sticky top-0 z-20 rounded-xl bg-[#6B1D2F] p-4 text-white shadow-sm md:p-5">
+      <header class="rounded-xl bg-[#6B1D2F] p-4 text-white shadow-sm md:p-5">
         <div class="flex flex-wrap items-center gap-3">
           <h2 class="text-2xl font-semibold outline-none">{{ patient().name }}</h2>
           <span class="rounded-lg bg-white px-3 py-1 font-mono text-sm text-[#6B1D2F]">{{ patient().id }}</span>
           <app-clinical-status [status]="patient().status" />
         </div>
+        @if (nextSchedules().length) {
+          <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-white/20 pt-3">
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-white/85">
+              <app-icon name="calendar" className="h-3.5 w-3.5" />
+              Next Schedule{{ nextSchedules().length > 1 ? 's' : '' }}
+            </span>
+            @for (ns of nextSchedules(); track ns.isoDate + '-' + (ns.machineId || 'none') + '-' + ns.source) {
+              <span class="inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-white/25 bg-white/15 px-3 py-1 text-xs font-medium text-white">
+                <span class="font-semibold">{{ ns.dateLabel }}</span>
+                <span>· {{ ns.shiftLabel }}</span>
+                @if (ns.machineId) {
+                  <span class="rounded bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-[#6B1D2F]">
+                    HD-{{ pad2(ns.machineId) }}{{ ns.bay ? ' · ' + ns.bay : '' }}
+                  </span>
+                }
+                <span class="text-[11px] text-white/80">({{ ns.source }})</span>
+              </span>
+            }
+          </div>
+        }
       </header>
 
       @if (criticalAlertText() || patient().complication) {
@@ -187,16 +218,16 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
       }
 
       <!-- Compact Horizontal Section Tabs -->
-      <div role="tablist" aria-label="Patient clinical sections" class="flex flex-nowrap gap-2 overflow-x-auto pb-1">
+      <div role="tablist" aria-label="Patient clinical sections" class="flex flex-wrap gap-2">
         @for (label of tabs; track label; let i = $index) {
-          @if (!(patient().pathway === 'Emergency' && i === 2) && (i !== 5 || isNurse() || isDoctor() || isTechnician())) {
+          @if (!(patient().pathway === 'Emergency' && i === 2)) {
             <button
               type="button"
               role="tab"
               [attr.aria-selected]="tab() === i"
               (click)="tab.set(i)"
               [class]="
-                'min-h-11 shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                'min-h-10 shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
                 (tab() === i ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')
               "
             >
@@ -978,33 +1009,14 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
         </section>
       }
 
-      <!-- Tab 5: Nurse Form -->
-      @if (tab() === 5 && isNurse()) {
-        <app-nurse-patient-form
+      <!-- Tab 5: Unified All-Forms Workspace (Visible to all roles; editable by role & Doctor override) -->
+      @if (tab() === 5) {
+        <app-patient-forms-workspace
           [patient]="patient()"
+          [role]="role()"
           [machines]="machines()"
           [bookings]="bookings()"
-          (saveForm)="saveNurseForm($event)"
-        />
-      }
-
-      <!-- Tab 5: Doctor Form -->
-      @if (tab() === 5 && isDoctor()) {
-        <app-doctor-patient-form
-          [patient]="patient()"
-          [machines]="machines()"
-          [bookings]="bookings()"
-          (saveForm)="saveDoctorForm($event)"
-        />
-      }
-
-      <!-- Tab 5: Technician Form -->
-      @if (tab() === 5 && isTechnician()) {
-        <app-technician-patient-form
-          [patient]="patient()"
-          [machines]="machines()"
-          [bookings]="bookings()"
-          (saveForm)="saveTechnicianForm($event)"
+          [requestedJump]="requestedFormJump()"
         />
       }
 
@@ -1145,6 +1157,16 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   readonly tab = signal(0);
   readonly qrOpen = signal(false);
+  readonly requestedFormJump = signal<{ section: WorkspaceSectionId; nonce: number } | null>(null);
+  private jumpCounter = 0;
+
+  showIntradialyticFormBtn = () => isIntradialyticSectionOpen(this.patient());
+  showPostDialyticFormBtn = () => isPostDialyticSectionOpen(this.patient());
+
+  openSpecificFormSection(section: WorkspaceSectionId): void {
+    this.tab.set(5);
+    this.requestedFormJump.set({ section, nonce: ++this.jumpCounter });
+  }
   readonly scheduling = signal(false);
   readonly correctedAge = signal('');
   readonly correctedSex = signal('');
@@ -1195,10 +1217,10 @@ export class ClinicalPatientDetailComponent implements OnInit {
 
   readonly tabs = [
     'Overview & Actions',
-    'Vitals & Vascular Access',
-    'Prescribe Reports & Documents',
+    'Vitals & Access',
+    'Reports & Documents',
     'Clearance & Schedule',
-    'Critical alert and complications',
+    'Alerts & Complications',
     'Form',
   ];
   readonly investigationTests = INVESTIGATION_TESTS;
@@ -1217,6 +1239,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
     { label: 'Arrival Weight (kg)', key: 'arrival' },
   ];
 
+  isOPD = () => this.role() === 'OPD';
   isDoctor = () => this.role() === 'Doctor';
   isNurse = () => this.role() === 'Nurse';
   isTechnician = () => this.role() === 'Technician';
@@ -1244,6 +1267,8 @@ export class ClinicalPatientDetailComponent implements OnInit {
     return t ? this.patient().uploads[t] : undefined;
   };
   criticalAlertText = () => patientCriticalAlert(this.patient());
+  readonly nextSchedules = computed(() => patientNextSchedules(this.patient(), this.bookings(), this.machines()));
+  pad2 = (n?: number) => (n ? String(n).padStart(2, '0') : '');
   idwg = () => Number(this.vitals().arrival) - Number(this.vitals().dry);
   viralStatuses = computed(() =>
     this.screeningKeys.map(label => ({
@@ -1445,16 +1470,13 @@ export class ClinicalPatientDetailComponent implements OnInit {
     const hiddenForEmergency = this.patient().pathway === 'Emergency' ? new Set([2]) : new Set<number>();
     for (let next = this.tab() + 1; next < this.tabs.length; next += 1) {
       if (hiddenForEmergency.has(next)) continue;
-      if (next === 5 && !(this.isNurse() || this.isDoctor() || this.isTechnician())) continue;
       this.tab.set(next);
       return;
     }
   }
 
   hasNextSection(): boolean {
-    if (this.tab() >= this.tabs.length - 1) return false;
-    if (this.tab() < 4) return true;
-    return this.isNurse() || this.isDoctor() || this.isTechnician();
+    return this.tab() < this.tabs.length - 1;
   }
 
   reviewEditRequest(kind: 'nurse' | 'technician', approved: boolean): void {

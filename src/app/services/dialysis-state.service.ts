@@ -19,6 +19,7 @@ import {
   Log,
   Machine,
   MachineAccessRequest,
+  NurseFormData,
   PATIENT_PROFILES,
   PatientReport,
   PatientTimelineSelection,
@@ -54,6 +55,7 @@ import {
   requiredClinicalReports,
   roleLabel,
   saveFile,
+  shiftCodeFromText,
   validOrderId,
 } from '../models/dialysis.models';
 
@@ -453,10 +455,10 @@ export class DialysisStateService {
     this.clinicalRecords.update(curr => {
       const existing = curr.find(p => p.id === record.id);
       let safeRecord = record;
-      if (existing?.doctorForm?.status === 'submitted') {
+      if (currentRole !== 'Doctor' && existing?.doctorForm?.status === 'submitted') {
         safeRecord = { ...safeRecord, doctorForm: existing.doctorForm };
       }
-      if (existing?.technicianForm?.status === 'submitted') {
+      if (currentRole !== 'Doctor' && existing?.technicianForm?.status === 'submitted') {
         safeRecord = { ...safeRecord, technicianForm: existing.technicianForm };
       }
       safeRecord = {
@@ -973,8 +975,84 @@ export class DialysisStateService {
     };
   }
 
+  saveUnifiedFormPatch(
+    patient: ClinicalRecord,
+    patch: {
+      nurseForm?: NurseFormData;
+      doctorForm?: DoctorFormData;
+      technicianForm?: TechnicianFormData;
+      accessLocation?: string;
+    },
+    sectionTitle: string
+  ): ClinicalRecord {
+    const existing = this.clinicalRecords().find(p => p.id === patient.id) || patient;
+    const now = new Date().toISOString();
+    const role = this.role() || 'Staff';
+    const actor = this.actorDisplay(role as Role);
+
+    let nextDoctorForm = patch.doctorForm;
+    if (nextDoctorForm) {
+      const existingLisRows = (existing.doctorForm?.hcvChronology || []).filter(r => r.source === 'LIS');
+      const lisSnapshot = this.fetchHisLisByUhid(nextDoctorForm.uhidFetched || existing.uhid || existing.id, existing);
+      nextDoctorForm = {
+        ...nextDoctorForm,
+        lastSavedAt: now,
+        doctorUpdatedBy: actor,
+        doctorUpdatedAt: now,
+        hcvChronology: this.mergeHcvChronology(
+          existingLisRows,
+          this.mergeHcvChronology(lisSnapshot.hcvRecords, nextDoctorForm.hcvChronology || [])
+        ),
+      };
+    }
+
+    let nextTechForm = patch.technicianForm;
+    if (nextTechForm) {
+      const autoSnapshot = this.fetchTechnicianAutoData(nextTechForm.uhidFetched || existing.uhid || existing.id, existing);
+      nextTechForm = {
+        ...nextTechForm,
+        lastSavedAt: now,
+        turnover: { ...autoSnapshot.turnover },
+      };
+    }
+
+    const nextNurseForm = patch.nurseForm
+      ? {
+          ...patch.nurseForm,
+          lastSavedAt: now,
+        }
+      : existing.nurseForm;
+
+    const updated: ClinicalRecord = {
+      ...existing,
+      ...(patch.accessLocation !== undefined ? { accessLocation: patch.accessLocation } : {}),
+      ...(nextNurseForm ? { nurseForm: nextNurseForm } : {}),
+      ...(nextDoctorForm ? { doctorForm: nextDoctorForm } : {}),
+      ...(nextTechForm ? { technicianForm: nextTechForm } : {}),
+    };
+
+    this.updateClinical(updated);
+    this.addLog(`Saved ${sectionTitle}`, `${updated.name} (${updated.uhid || updated.id}) · ${actor}`);
+    this.showToast(`${sectionTitle} saved (${actor}).`);
+    return updated;
+  }
+
+  actorDisplay(role: Role | null): string {
+    if (!role) return 'Staff';
+    if (role === 'OPD') return 'OPD Coordinator';
+    if (role === 'Admin') return 'Admin';
+    const id = this.queryIdentity()[role];
+    const person = this.queryPeople().find(p => p.id === id && p.role === role) || this.queryPeople().find(p => p.role === role);
+    return person ? `${person.name} (${person.id})` : role;
+  }
+
   reserveSlot(record: ClinicalRecord, booking: Booking): void {
-    this.updateClinical(record);
+    const assignedShift = shiftCodeFromText(booking.shift) || record.assignedShift;
+    this.updateClinical({
+      ...record,
+      assignedMachineId: booking.machine,
+      assignedShift,
+    });
     this.bookings.update(curr => [...curr, booking]);
     this.addLog('Dialysis slot reserved', booking.id);
     this.showToast(`Dialysis slot successfully confirmed for ${record.name}.`);

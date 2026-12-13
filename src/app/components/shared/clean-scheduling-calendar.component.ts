@@ -1,4 +1,4 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, OnInit, computed, input, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import {
   BTN_CLS,
@@ -9,6 +9,7 @@ import {
   IntakeSlot,
   Machine,
   PRIMARY_CLS,
+  ShiftCode,
   calendarAvailability,
   calendarAvailabilityTone,
   createSessionId,
@@ -16,8 +17,10 @@ import {
   localDateKey,
   machinePoolName,
   nextSessionSequence,
+  patientNextSchedules,
   poolMachineIds,
   readySchedulingMachines,
+  resolvePatientAssignment,
   schedulingPoolLabel,
   validDemographics,
   validVitals,
@@ -93,6 +96,15 @@ export class MonthYearSelectorsComponent {
         <p class="text-sm font-semibold">{{ patientName() }}</p>
         <p class="text-sm text-slate-600">{{ formattedDate() }}</p>
         <p class="rounded-lg bg-emerald-50 p-3 text-sm font-medium text-emerald-800">{{ poolLabel() }}</p>
+        @if (defaultNotice()) {
+          <p role="status" class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+            {{ defaultNotice() }}
+          </p>
+        } @else if (defaultMachineId() || defaultShift()) {
+          <p class="rounded-lg border border-[#e6cdd5] bg-[#fbf5f7] p-3 text-xs font-medium text-[#6B1D2F]">
+            One patient, one machine default pre-selected{{ defaultMachineId() ? ' · HD-' + pad2(defaultMachineId()!) : '' }}{{ defaultShift() ? ' · ' + shiftName(defaultShift()!) + ' Shift' : '' }}. You can reselect another machine or session if needed.
+          </p>
+        }
         <div class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
           @for (m of eligibleMachines(); track m.id) {
             <button
@@ -105,6 +117,9 @@ export class MonthYearSelectorsComponent {
               <app-icon [name]="!machineShiftCount(m.id) ? 'lock' : 'machine'" className="mx-auto mb-2 h-5 w-5" />
               <strong class="block text-sm">HD-{{ pad2(m.id) }}</strong>
               <span class="mt-1 block text-xs">Bay {{ m.bay }} · {{ machineShiftCount(m.id) }}/3 available</span>
+              @if (defaultMachineId() === m.id) {
+                <span class="mt-1.5 inline-block rounded-full bg-[#6B1D2F] px-2 py-0.5 text-[10px] font-semibold text-white">Default</span>
+              }
             </button>
           }
         </div>
@@ -122,6 +137,9 @@ export class MonthYearSelectorsComponent {
                 >
                   <strong class="block">{{ s.range }}</strong>
                   <span class="mt-1 block text-xs">{{ isAvailable(num(selectedMachine()), s.code) ? 'Available' : 'Locked / unavailable' }}</span>
+                  @if (defaultShift() === s.code) {
+                    <span class="mt-1 inline-block rounded-full bg-[#6B1D2F] px-2 py-0.5 text-[10px] font-semibold text-white">Default session</span>
+                  }
                 </button>
               }
             </div>
@@ -139,19 +157,60 @@ export class MonthYearSelectorsComponent {
     </app-dialog>
   `,
 })
-export class SessionSelectionPopupComponent {
+export class SessionSelectionPopupComponent implements OnInit {
   readonly date = input.required<string>();
   readonly pool = input.required<string>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
   readonly patientName = input.required<string>();
+  readonly defaultMachineId = input<number | undefined>(undefined);
+  readonly defaultShift = input<ShiftCode | undefined>(undefined);
   readonly close = output<void>();
   readonly selectSlot = output<IntakeSlot>();
 
   readonly selectedMachine = signal('');
   readonly selectedShift = signal('');
+  readonly defaultNotice = signal('');
   readonly shifts = CLINICAL_SHIFTS;
   readonly primaryCls = PRIMARY_CLS;
+
+  ngOnInit(): void {
+    const defMachine = this.defaultMachineId();
+    const defShift = this.defaultShift();
+    if (!defMachine && !defShift) return;
+
+    if (defMachine) {
+      const eligible = this.eligibleMachines().some(m => m.id === defMachine);
+      const count = eligible ? this.machineShiftCount(defMachine) : 0;
+      if (eligible && count > 0) {
+        this.selectedMachine.set(String(defMachine));
+        if (defShift && this.isAvailable(defMachine, defShift)) {
+          this.selectedShift.set(defShift);
+        } else if (defShift) {
+          this.defaultNotice.set(
+            `Assigned ${this.shiftName(defShift)} session on HD-${this.pad2(defMachine)} is unavailable on this date. Select another session or machine.`
+          );
+        }
+      } else {
+        this.defaultNotice.set(
+          `Assigned machine HD-${this.pad2(defMachine)} is unavailable on this date. Select an alternate ready machine.`
+        );
+      }
+      return;
+    }
+
+    if (defShift) {
+      const freeMatch = this.eligibleMachines().find(m => this.isAvailable(m.id, defShift));
+      if (freeMatch) {
+        this.selectedMachine.set(String(freeMatch.id));
+        this.selectedShift.set(defShift);
+      }
+    }
+  }
+
+  shiftName(code: ShiftCode): string {
+    return this.shifts.find(s => s.code === code)?.name || code;
+  }
 
   readonly eligibleMachines = computed(() =>
     this.machines().filter(m => poolMachineIds(this.pool()).includes(m.id))
@@ -181,7 +240,8 @@ export class SessionSelectionPopupComponent {
 
   pickMachine(machineId: number): void {
     this.selectedMachine.set(String(machineId));
-    this.selectedShift.set('');
+    const defShift = this.defaultShift();
+    this.selectedShift.set(defShift && this.isAvailable(machineId, defShift) ? defShift : '');
   }
 
   machineBtnClass(machineId: number): string {
@@ -251,6 +311,15 @@ export class SessionSelectionPopupComponent {
         </p>
       }
 
+      @if (suggestedDate()) {
+        <p class="rounded-lg border border-[#e6cdd5] bg-[#fbf5f7] p-3 text-xs font-medium text-[#6B1D2F]">
+          Form-suggested next date: <strong>{{ formatIsoDisplay(suggestedDate()) }}</strong>
+          @if (defaultMachineId() || defaultShift()) {
+            <span> · Default: {{ defaultMachineId() ? 'HD-' + String(defaultMachineId()!).padStart(2, '0') : 'Any ready machine' }}{{ defaultShift() ? ' · ' + shiftTitle(defaultShift()!) : '' }}</span>
+          }
+        </p>
+      }
+
       @if (value().date && value().machine) {
         <div class="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm text-emerald-800">
           <p class="font-semibold">Selected session</p>
@@ -265,6 +334,8 @@ export class SessionSelectionPopupComponent {
           [machines]="machines()"
           [bookings]="bookings()"
           [patientName]="patientName()"
+          [defaultMachineId]="defaultMachineId()"
+          [defaultShift]="defaultShift()"
           (close)="popupDate.set('')"
           (selectSlot)="onSlotPicked($event)"
         />
@@ -272,16 +343,37 @@ export class SessionSelectionPopupComponent {
     </section>
   `,
 })
-export class CleanSchedulingCalendarComponent {
+export class CleanSchedulingCalendarComponent implements OnInit {
   readonly pool = input.required<string>();
   readonly machines = input.required<Machine[]>();
   readonly bookings = input.required<Booking[]>();
   readonly patientName = input.required<string>();
   readonly value = input.required<IntakeSlot>();
+  readonly defaultMachineId = input<number | undefined>(undefined);
+  readonly defaultShift = input<ShiftCode | undefined>(undefined);
+  readonly suggestedDate = input<string>('');
   readonly slotChange = output<IntakeSlot>();
 
   readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   readonly popupDate = signal('');
+
+  ngOnInit(): void {
+    const sug = this.suggestedDate();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(sug)) {
+      const [y, m] = sug.split('-').map(Number);
+      this.month.set(new Date(y, m - 1, 1));
+    }
+  }
+
+  formatIsoDisplay(iso: string): string {
+    return new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  }
+
+  shiftTitle(code: ShiftCode): string {
+    return CLINICAL_SHIFTS.find(s => s.code === code)?.name || code;
+  }
+
+  protected readonly String = String;
 
   poolLabel = () => schedulingPoolLabel(this.pool());
   readyMachinesCount = () => readySchedulingMachines(this.pool(), this.machines()).length;
@@ -304,7 +396,12 @@ export class CleanSchedulingCalendarComponent {
       const canBook = CLINICAL_SHIFTS.some(
         sh => freeSchedulingMachines(this.pool(), this.machines(), this.bookings(), this.patientName(), date, sh.code).length > 0
       );
-      const selectedRing = this.value().date === date ? ' ring-2 ring-[#6B1D2F]' : '';
+      const selectedRing =
+        this.value().date === date
+          ? ' ring-2 ring-[#6B1D2F]'
+          : this.suggestedDate() === date
+            ? ' border-2 border-dashed border-[#6B1D2F]'
+            : '';
       return {
         dayNum,
         date,
@@ -348,12 +445,20 @@ export class CleanSchedulingCalendarComponent {
           <h3 class="text-lg font-semibold">{{ patient().name }}</h3>
           <p class="mt-1 font-mono text-sm text-slate-600">{{ patient().id }}</p>
           <p class="mt-2 text-sm font-semibold text-emerald-800">Doctor's Cleared Pool: {{ poolLabel() }}</p>
+          @if (assignment().machineId || assignment().shift) {
+            <p class="mt-1 text-xs font-medium text-[#6B1D2F]">
+              Assigned default: {{ assignment().machineId ? 'HD-' + String(assignment().machineId!).padStart(2, '0') : 'No machine yet' }}{{ assignment().shift ? ' · ' + defaultShiftName() + ' Shift' : '' }}
+            </p>
+          }
         </header>
         <app-clean-scheduling-calendar
           [pool]="patient().pool"
           [machines]="machines()"
           [bookings]="bookings()"
           [patientName]="patient().name"
+          [defaultMachineId]="assignment().machineId"
+          [defaultShift]="assignment().shift"
+          [suggestedDate]="suggestedNextDate()"
           [value]="slot()"
           (slotChange)="onSlotChange($event)"
         />
@@ -381,6 +486,17 @@ export class ClinicalSchedulingModalComponent {
   readonly slot = signal<IntakeSlot>({ date: '', shift: 'MR', machine: '' });
   readonly error = signal('');
   readonly primaryCls = PRIMARY_CLS;
+  protected readonly String = String;
+
+  readonly assignment = computed(() => resolvePatientAssignment(this.patient(), this.bookings()));
+  readonly suggestedNextDate = computed(
+    () => patientNextSchedules(this.patient(), this.bookings(), this.machines()).find(s => s.source !== 'Confirmed')?.isoDate || ''
+  );
+
+  defaultShiftName(): string {
+    const code = this.assignment().shift;
+    return CLINICAL_SHIFTS.find(s => s.code === code)?.name || code || '';
+  }
 
   poolLabel = () => schedulingPoolLabel(this.patient().pool);
   isDemographicsValid = () => validDemographics(this.patient());
@@ -418,6 +534,8 @@ export class ClinicalSchedulingModalComponent {
         ...p,
         status: 'Scheduled',
         sessionId,
+        assignedMachineId: machine.id,
+        assignedShift: shiftObj.code as ShiftCode,
         scheduledAt: new Date().toISOString(),
         schedule: `${dateLabel} · ${shiftObj.time} (${shiftObj.name} Shift) · Machine HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${p.pool}`,
       },

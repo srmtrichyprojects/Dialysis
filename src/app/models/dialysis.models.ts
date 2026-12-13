@@ -295,8 +295,10 @@ export interface NurseFormData {
   flagged?: boolean;
   flagComment?: string;
   flaggedAt?: string;
-  // Section 2: A1–A2 Identification & Baseline Profile (HIS autofetch where available; editable remainder)
+  // Section 2: A1–A2 Identification & Baseline Profile (OPD / Nurse / Doctor)
   dialysisType: 'Maintenance' | 'Acute' | 'Temporary' | '';
+  dialysisVintage?: string;
+  nextScheduledReview?: string;
   referringFacility: string;
   firstDialysisDate: string;
   primaryRenalDiagnosis: string;
@@ -305,11 +307,16 @@ export interface NurseFormData {
   otherComorbidities: string;
   allergies: string;
   residualUrineOutput: string;
+  usualDryWeight?: string;
   mobilityFallRisk: string;
+  painAssessment?: string;
   nutritionConcerns: string;
   transplantHistory: string;
   pdHistory: string;
-  // Section 3: A3–A5 Dialysis History, Exposure & Vascular Access Master
+  clinicalPriorities?: string;
+  a1a2UpdatedBy?: string;
+  a1a2UpdatedAt?: string;
+  // Section 3: A3–A5 Dialysis History, Exposure & Vascular Access Master (Doctor)
   outsideDialysis: OutsideDialysisRow[];
   exposureHistory: ExposureHistoryRow[];
   accessType: string;
@@ -320,26 +327,41 @@ export interface NurseFormData {
   lastAccessAssessmentDate: string;
   accessThrillBruit: string;
   priorAccessEvents: string;
-  // Section 4: Pre-Dialysis Nursing Assessment (Vitals excluded -> handled in Vitals & Vascular Access tab)
+  a3a5UpdatedBy?: string;
+  a3a5UpdatedAt?: string;
+  // Section 4: Pre-Dialysis Nursing Assessment (Nurse)
   senderName: string;
   senderRelation: string;
   senderContact: string;
   preDialysisAccessCheck: string;
   painScoreSiteOnset: string;
+  fallRiskScreening?: string;
   symptoms: string;
   abnormalLabs: string;
+  currentHcv?: string;
+  currentHbv?: string;
+  precautionsAdvisoryRef?: string;
   pendingInfectionScreen: string;
   nextDueDate: string;
   hiccFollowUpDue: string;
-  // Section 5: Intradialytic Observations, Medications & Complications
+  preDialysisUpdatedBy?: string;
+  preDialysisUpdatedAt?: string;
+  // Section 5: Intradialytic (Tech observations; Nurse meds; Nurse & Tech complications)
   intradialyticRows: IntradialyticObservationRow[];
+  intradialyticUpdatedBy?: string;
+  intradialyticUpdatedAt?: string;
   medicationRows: MedicationAdminRow[];
+  medicationsUpdatedBy?: string;
+  medicationsUpdatedAt?: string;
   complicationRows: ComplicationEscalationRow[];
-  // Section 6: Post-Dialysis Assessment, Disposition & Discharge Criteria
+  complicationsUpdatedBy?: string;
+  complicationsUpdatedAt?: string;
+  // Section 6: Post-Dialysis Assessment, Disposition & Discharge Criteria (Nurse)
   hdFinished: string;
   actualDuration: string;
   postWeight: string;
   ufTargetVsAchieved: string;
+  ufDifferenceOver15?: 'Yes' | 'No' | '';
   postBp: string;
   postPr: string;
   postTemp: string;
@@ -351,12 +373,23 @@ export interface NurseFormData {
   clinicallyStable: 'Y' | 'N' | '';
   dischargeDecision: string;
   postPendingTests: string;
+  postHcv?: string;
+  nextHdDate?: string;
   nextHdInstructions: string;
   patientAdvice: string;
   dischargeCriteria: DischargeCriterionRow[];
-  // Section 7: E2 Missed Dialysis Deviations & E3 CAPA Linkage
+  postDialysisUpdatedBy?: string;
+  postDialysisUpdatedAt?: string;
+  // Section 7: E1 (Nurse), E2 (Doctor), E3 (Nurse/Quality)
+  e1Checks?: TechnicianItemCheckRow[];
+  e1UpdatedBy?: string;
+  e1UpdatedAt?: string;
   attendanceDeviations: AttendanceDeviationRow[];
+  e2UpdatedBy?: string;
+  e2UpdatedAt?: string;
   capaLinkage: CapaLinkageRow[];
+  e3UpdatedBy?: string;
+  e3UpdatedAt?: string;
   editRequest?: FormEditRequest;
 }
 
@@ -404,11 +437,48 @@ export interface DoctorHisLisSnapshot {
   hcvRecords: DoctorHcvChronologyRow[];
 }
 
+export interface DoctorHcvAcquisitionSummary {
+  lastAntiHcvNegDate: string;
+  lastRnaNegDate: string;
+  firstAntibodyPosDate: string;
+  firstRnaDetectableDate: string;
+  repeatSampleReport: string;
+  acquisitionIntervalAssessment: string;
+}
+
+export interface DoctorSuspectedInfectionReferral {
+  triggerDateResultClinician: string;
+  patientInformedDateStaff: string;
+  hiccReferralIdDate: string;
+  externalExposureReviewDate: string;
+  sequencingRef: string;
+  attributionAssessment: string;
+}
+
+export interface DoctorViralInterventions {
+  hbvVaccineDoses: string;
+  hivTreatment: string;
+  previousHcvTreatmentSvr12: string;
+}
+
+export interface DoctorSpecialInfectionControl {
+  specialistAdviceDate: string;
+  patientPlacement: string;
+  reference: string;
+  machineAllocationPlan: string;
+  hiccApproval: string;
+  plannedReassessment: string;
+  approvalDate: string;
+  reviewDate: string;
+}
+
 export interface DoctorFormData {
   status: 'draft' | 'submitted';
   lastSavedAt?: string;
   submittedAt?: string;
   submittedBy?: string;
+  doctorUpdatedBy?: string;
+  doctorUpdatedAt?: string;
   uhidFetched?: string;
   // Section A: Patient-Level CAPA Linkage
   capaLinkage: CapaLinkageRow[];
@@ -418,6 +488,7 @@ export interface DoctorFormData {
   prescriptionFirstIssued: string;
   reviewedDate: string;
   frequencyDays: string;
+  nextHdDate?: string;
   assignedShift: DoctorShiftCode[];
   modality: string;
   membrane: string;
@@ -431,8 +502,12 @@ export interface DoctorFormData {
   regularMedicinesDoseFrequency: string;
   // Section D: Prescription Change / Modification Records
   prescriptionChanges: DoctorPrescriptionChangeRow[];
-  // Section E: HCV Chronology
+  // Section E: HCV Chronology, Acquisition & Viral / Infection Control (A7a-A8)
   hcvChronology: DoctorHcvChronologyRow[];
+  hcvAcquisitionSummary?: DoctorHcvAcquisitionSummary;
+  suspectedInfectionReferral?: DoctorSuspectedInfectionReferral;
+  viralInterventions?: DoctorViralInterventions;
+  specialInfectionControl?: DoctorSpecialInfectionControl;
   // Subsection D3: Infectious disease / infection-control specialist advisory
   d3ReviewDate: string;
   d3FindingsInfectionStatus: string;
@@ -445,6 +520,8 @@ export interface TechnicianItemCheckRow {
   label: string;
   performedDate: string;
   responsibleStaffOutcome: string;
+  outcome?: string;
+  signature?: string;
   performedDateAuto?: boolean;
 }
 
@@ -561,10 +638,14 @@ export interface ClinicalRecord {
   vitalsRecordedAt?: string;
   screening: Record<string, string>;
   schedule?: string;
+  assignedMachineId?: number;
+  assignedShift?: 'MR' | 'AF' | 'EV';
   scheduledAt?: string;
   sessionId?: string;
   clearedWithPendingReports?: boolean;
   clearedAt?: string;
+  dialysisStartedAt?: string;
+  dialysisFinishedAt?: string;
   completedAt?: string;
   prescribedMedications?: PrescribedMedication[];
   nurseForm?: NurseFormData;
@@ -1219,6 +1300,13 @@ export function normalizeClinicalRecords(records: ClinicalRecord[]): ClinicalRec
         record.criticalAlertApplicable = false;
       }
     }
+    const parsedAssignment = resolvePatientAssignment(record, []);
+    if (!record.assignedMachineId && parsedAssignment.machineId) {
+      record.assignedMachineId = parsedAssignment.machineId;
+    }
+    if (!record.assignedShift && parsedAssignment.shift) {
+      record.assignedShift = parsedAssignment.shift;
+    }
     return record;
   });
 }
@@ -1280,3 +1368,312 @@ export const freeSchedulingMachines = (pool: string, machines: Machine[], bookin
   if (!date || date < localDateKey(new Date()) || bookings.some(b => b.patient === patientName && b.date === date && b.shift === shift)) return [];
   return readySchedulingMachines(pool, machines).filter(m => !clinicalSlotBooked(m.id, date, shift, bookings));
 };
+
+export type ShiftCode = 'MR' | 'AF' | 'EV';
+
+export interface PatientAssignment {
+  machineId?: number;
+  shift?: ShiftCode;
+}
+
+export interface PatientNextSchedule {
+  isoDate: string;
+  dateLabel: string;
+  shiftCode?: ShiftCode;
+  shiftLabel: string;
+  machineId?: number;
+  bay?: string;
+  source: 'Confirmed' | 'Form date' | 'Alternate / Form plan';
+}
+
+const DOCTOR_SHIFT_TO_CODE: Record<DoctorShiftCode, ShiftCode> = {
+  M: 'MR',
+  A: 'AF',
+  E: 'EV',
+};
+
+export function shiftCodeFromText(text?: string): ShiftCode | undefined {
+  if (!text) return undefined;
+  const upper = text.toUpperCase();
+  if (/\bMR\b/.test(upper) || /\bMORNING\b/.test(upper)) return 'MR';
+  if (/\bAF\b/.test(upper) || /\bAFTERNOON\b/.test(upper)) return 'AF';
+  if (/\bEV\b/.test(upper) || /\bEVENING\b/.test(upper)) return 'EV';
+  return undefined;
+}
+
+export function resolvePatientAssignment(patient: ClinicalRecord, bookings: Booking[]): PatientAssignment {
+  let machineId = patient.assignedMachineId;
+  let shift: ShiftCode | undefined = patient.assignedShift;
+
+  const patientBookings = bookings
+    .filter(b => b.patient === patient.name && (!patient.pool || categoryForMachine(b.machine).key === patient.pool || machinePoolName(categoryForMachine(b.machine).key) === machinePoolName(patient.pool)))
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  for (const booking of patientBookings) {
+    if (!machineId && booking.machine) machineId = booking.machine;
+    if (!shift) shift = shiftCodeFromText(booking.shift);
+    if (machineId && shift) break;
+  }
+
+  const combinedSchedule = `${patient.sessionId || ''} ${patient.schedule || ''}`;
+  if (!machineId) {
+    const hdMatch = /HD-?(\d{1,2})/i.exec(combinedSchedule);
+    if (hdMatch) machineId = Number(hdMatch[1]);
+  }
+  if (!shift) {
+    shift = shiftCodeFromText(combinedSchedule);
+  }
+  if (!shift && patient.doctorForm?.assignedShift?.length) {
+    shift = DOCTOR_SHIFT_TO_CODE[patient.doctorForm.assignedShift[0]];
+  }
+
+  return { machineId, shift };
+}
+
+export function parseIsoDateFromText(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  const isoMatch = /\b(\d{4}-\d{2}-\d{2})\b/.exec(trimmed);
+  if (isoMatch) return isoMatch[1];
+  const dmyTextMatch = /\b(\d{1,2}\s+(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4})\b/i.exec(trimmed);
+  if (dmyTextMatch) {
+    const parsed = new Date(dmyTextMatch[1]);
+    if (!Number.isNaN(parsed.getTime())) return localDateKey(parsed);
+  }
+  const slashMatch = /\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b/.exec(trimmed);
+  if (slashMatch) {
+    const day = Number(slashMatch[1]);
+    const month = Number(slashMatch[2]);
+    const year = Number(slashMatch[3]);
+    const d = new Date(year, month - 1, day);
+    if (!Number.isNaN(d.getTime()) && d.getFullYear() === year && d.getMonth() === month - 1 && d.getDate() === day) {
+      return localDateKey(d);
+    }
+  }
+  return '';
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return '';
+  d.setDate(d.getDate() + days);
+  return localDateKey(d);
+}
+
+export function computeNextDatesFromCadence(frequencyDays: string, anchorIso: string, minIso: string, maxCount = 3): string[] {
+  const raw = frequencyDays.trim().toLowerCase();
+  if (!raw || !anchorIso) return [];
+
+  const results: string[] = [];
+  const pushIfNew = (iso: string) => {
+    if (iso && iso >= minIso && !results.includes(iso)) results.push(iso);
+  };
+
+  const weekdaySet = (targetDays: number[]) => {
+    let cursor = anchorIso < minIso ? minIso : addDaysIso(anchorIso, 1);
+    let guard = 0;
+    while (results.length < maxCount && guard < 42 && cursor) {
+      const day = new Date(`${cursor}T12:00:00`).getDay();
+      if (targetDays.includes(day)) pushIfNew(cursor);
+      cursor = addDaysIso(cursor, 1);
+      guard += 1;
+    }
+  };
+
+  if ((/\bmon\b/.test(raw) && /\bwed\b/.test(raw)) || /\bmwf\b/.test(raw)) {
+    weekdaySet([1, 3, 5]);
+    return results;
+  }
+  if ((/\btue\b/.test(raw) && /\bthu\b/.test(raw)) || /\btts\b/.test(raw)) {
+    weekdaySet([2, 4, 6]);
+    return results;
+  }
+  if (/alternate|every\s*2\s*day|q2d|thrice|3\s*day|3x/.test(raw)) {
+    const anchorDay = new Date(`${anchorIso}T12:00:00`).getDay();
+    if (/3\s*day|thrice|3x/.test(raw) && [1, 3, 5].includes(anchorDay)) {
+      weekdaySet([1, 3, 5]);
+      return results;
+    }
+    if (/3\s*day|thrice|3x/.test(raw) && [2, 4, 6].includes(anchorDay)) {
+      weekdaySet([2, 4, 6]);
+      return results;
+    }
+    let cursor = addDaysIso(anchorIso, 2);
+    let guard = 0;
+    while (results.length < maxCount && guard < 30 && cursor) {
+      pushIfNew(cursor);
+      cursor = addDaysIso(cursor, 2);
+      guard += 1;
+    }
+    return results;
+  }
+  if (/twice|2\s*day|2x/.test(raw)) {
+    weekdaySet([1, 4]);
+    return results;
+  }
+  if (/weekly|1\s*day|once\s*a\s*week/.test(raw)) {
+    let cursor = addDaysIso(anchorIso, 7);
+    let guard = 0;
+    while (results.length < maxCount && guard < 12 && cursor) {
+      pushIfNew(cursor);
+      cursor = addDaysIso(cursor, 7);
+      guard += 1;
+    }
+    return results;
+  }
+  if (/daily|every\s*day/.test(raw)) {
+    let cursor = addDaysIso(anchorIso, 1);
+    let guard = 0;
+    while (results.length < maxCount && guard < 14 && cursor) {
+      pushIfNew(cursor);
+      cursor = addDaysIso(cursor, 1);
+      guard += 1;
+    }
+    return results;
+  }
+
+  return [];
+}
+
+function formatScheduleDateLabel(isoDate: string): string {
+  const d = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function patientNextSchedules(patient: ClinicalRecord, bookings: Booking[], machines: Machine[]): PatientNextSchedule[] {
+  const today = localDateKey(new Date());
+  const assignment = resolvePatientAssignment(patient, bookings);
+  const shiftLabelFor = (code?: ShiftCode) => {
+    const found = CLINICAL_SHIFTS.find(s => s.code === code);
+    return found ? `${found.name} Shift (${found.time})` : 'Session pending';
+  };
+  const bayFor = (machineId?: number) => (machineId ? machines.find(m => m.id === machineId)?.bay : undefined);
+
+  const items: PatientNextSchedule[] = [];
+  const seenDates = new Set<string>();
+
+  const upcomingBookings = bookings
+    .filter(b => b.patient === patient.name && b.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.shift.localeCompare(b.shift));
+
+  for (const booking of upcomingBookings) {
+    const code = shiftCodeFromText(booking.shift);
+    seenDates.add(booking.date);
+    items.push({
+      isoDate: booking.date,
+      dateLabel: formatScheduleDateLabel(booking.date),
+      shiftCode: code,
+      shiftLabel: shiftLabelFor(code),
+      machineId: booking.machine,
+      bay: bayFor(booking.machine),
+      source: 'Confirmed',
+    });
+  }
+
+  const formExplicitDates = [
+    patient.nurseForm?.nextHdDate,
+    patient.doctorForm?.nextHdDate,
+    parseIsoDateFromText(patient.nurseForm?.nextHdInstructions),
+  ].filter((d): d is string => Boolean(d && d >= today));
+
+  for (const isoDate of formExplicitDates) {
+    if (seenDates.has(isoDate)) continue;
+    seenDates.add(isoDate);
+    items.push({
+      isoDate,
+      dateLabel: formatScheduleDateLabel(isoDate),
+      shiftCode: assignment.shift,
+      shiftLabel: shiftLabelFor(assignment.shift),
+      machineId: assignment.machineId,
+      bay: bayFor(assignment.machineId),
+      source: 'Form date',
+    });
+  }
+
+  const frequency = patient.doctorForm?.frequencyDays?.trim() || '';
+  if (frequency) {
+    const allPatientBookingDates = bookings
+      .filter(b => b.patient === patient.name)
+      .map(b => b.date)
+      .sort();
+    const latestBookingDate = allPatientBookingDates[allPatientBookingDates.length - 1] || '';
+    const explicitLatest = formExplicitDates.sort().slice(-1)[0] || '';
+    const anchorIso =
+      [explicitLatest, latestBookingDate, parseIsoDateFromText(patient.schedule), patient.doctorForm?.reviewedDate]
+        .filter(Boolean)
+        .sort()
+        .slice(-1)[0] || today;
+
+    const plannedDates = computeNextDatesFromCadence(frequency, anchorIso, today, 3);
+    for (const isoDate of plannedDates) {
+      if (seenDates.has(isoDate)) continue;
+      seenDates.add(isoDate);
+      items.push({
+        isoDate,
+        dateLabel: formatScheduleDateLabel(isoDate),
+        shiftCode: assignment.shift,
+        shiftLabel: shiftLabelFor(assignment.shift),
+        machineId: assignment.machineId,
+        bay: bayFor(assignment.machineId),
+        source: 'Alternate / Form plan',
+      });
+    }
+  }
+
+  return items.sort((a, b) => a.isoDate.localeCompare(b.isoDate)).slice(0, 3);
+}
+
+export const E1_COUNSELLING_ROWS: Omit<TechnicianItemCheckRow, 'performedDate' | 'responsibleStaffOutcome'>[] = [
+  { key: 'treatment_schedule', label: 'Dialysis treatment and expected schedule explained' },
+  { key: 'avf_cvc_care', label: 'AVF / CVC care, infection-warning signs' },
+  { key: 'hbv_counselling', label: 'HBV immunisation / results counselling', performedDateAuto: true },
+  { key: 'hcv_disclosure', label: 'HCV result disclosure, referral and treatment (if applicable)' },
+  { key: 'medication_adherence', label: 'Medication adherence / reconciliation' },
+  { key: 'fluid_diet_nutrition', label: 'Fluid restriction / diet / nutrition' },
+  { key: 'consent_understanding', label: 'Consent recorded; patient/attender understanding' },
+  { key: 'missed_dialysis_transport', label: 'Missed dialysis / transport or mobility issues' },
+];
+
+export const E1_RESPONSIBLE_STAFF_BY_KEY: Record<string, string> = {
+  treatment_schedule: 'Nephrologist',
+  avf_cvc_care: 'Nephrologist',
+  hbv_counselling: 'Nephrologist',
+  hcv_disclosure: 'Nephrologist',
+  medication_adherence: 'Doctor- JR/PG',
+  fluid_diet_nutrition: 'Dietician',
+  consent_understanding: 'Nephrologist/Nurse',
+  missed_dialysis_transport: 'Dialysis Technician',
+};
+
+export const DEFAULT_EXPOSURE_CATEGORIES = [
+  'Blood transfusion & blood products details',
+  'Hospitalization / surgery / invasive procedure',
+  'External catheter insertion',
+  'Injections / known occupational or other exposure',
+  'Jaundice / previous HCV / HBV / treatment',
+];
+
+export const DEFAULT_DISCHARGE_CRITERIA_SPECS: Omit<DischargeCriterionRow, 'met' | 'actuals'>[] = [
+  { key: 'pulse', label: 'Pulse (Between 50 – 110 / min)' },
+  { key: 'bp', label: 'BP (SBP 110 – 210 mmHg / DBP 70 – 110 mmHg)' },
+  { key: 'saturation', label: 'Saturation (> 90 %)' },
+  { key: 'accessFunctioning', label: 'Access Functioning' },
+  { key: 'bleeding', label: 'Bleeding from access' },
+];
+
+export function isDialysisActivePhase(patient: ClinicalRecord): boolean {
+  return patient.status === 'In Session' || (Boolean(patient.dialysisStartedAt) && !patient.dialysisFinishedAt && patient.status !== 'Completed');
+}
+
+export function isDialysisFinishedPhase(patient: ClinicalRecord): boolean {
+  return Boolean(patient.dialysisFinishedAt) || patient.status === 'Completed';
+}
+
+export function isIntradialyticSectionOpen(patient: ClinicalRecord): boolean {
+  return isDialysisActivePhase(patient);
+}
+
+export function isPostDialyticSectionOpen(patient: ClinicalRecord): boolean {
+  return isDialysisFinishedPhase(patient);
+}

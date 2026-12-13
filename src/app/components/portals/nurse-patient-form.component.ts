@@ -143,6 +143,7 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
     clinicallyStable: '',
     dischargeDecision: '',
     postPendingTests: '',
+    nextHdDate: '',
     nextHdInstructions: '',
     patientAdvice: '',
     dischargeCriteria: DEFAULT_DISCHARGE_CRITERIA.map(c => ({ ...c, met: '', actuals: '' })),
@@ -1343,6 +1344,17 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               </label>
 
               <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                Next HD scheduled date
+                <input
+                  type="date"
+                  [disabled]="isFrozen()"
+                  [class]="inputCls"
+                  [ngModel]="form().nextHdDate || ''"
+                  (ngModelChange)="setField('nextHdDate', $event)"
+                />
+              </label>
+
+              <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
                 Next HD date/time / transport instructions
                 @let errNextHd = showError(isBlank(form().nextHdInstructions));
                 <input [disabled]="isFrozen()" [attr.data-invalid]="errNextHd ? 'true' : null" [class]="fieldCls(inputCls, errNextHd)" [ngModel]="form().nextHdInstructions" (ngModelChange)="setField('nextHdInstructions', $event)" placeholder="Next slot, wheelchair / ambulance if needed" />
@@ -1954,6 +1966,7 @@ export class NursePatientFormComponent {
       clinicallyStable: '',
       dischargeDecision: '',
       postPendingTests: '',
+      nextHdDate: '',
       nextHdInstructions: '',
       patientAdvice: '',
       dischargeCriteria: [],

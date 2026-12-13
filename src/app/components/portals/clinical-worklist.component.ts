@@ -10,20 +10,24 @@ import {
   INPUT_CLS,
   IntakeSlot,
   Machine,
+  NurseFormData,
   PANEL_CLS,
   PRIMARY_CLS,
+  ShiftCode,
   createSessionId,
   freeSchedulingMachines,
   isInpatientRecord,
   nextSessionSequence,
   patientCriticalAlert,
   requiredClinicalReports,
+  resolvePatientAssignment,
   submittedClinicalReports,
   validDemographics,
   validVitals,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { ClinicalStatusComponent } from '../shared/badge.component';
+import { CaseSheetA1A2FieldsComponent, createDefaultNurseForm } from '../shared/case-sheet-a1a2-fields.component';
 import { CleanSchedulingCalendarComponent } from '../shared/clean-scheduling-calendar.component';
 import { IconComponent } from '../shared/icon.component';
 import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
@@ -31,7 +35,7 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
 @Component({
   selector: 'app-clinical-intake',
   standalone: true,
-  imports: [FormsModule, IconComponent, CleanSchedulingCalendarComponent],
+  imports: [FormsModule, IconComponent, CleanSchedulingCalendarComponent, CaseSheetA1A2FieldsComponent],
   template: `
     <div class="space-y-5">
       <div role="tablist" aria-label="Booking pathway" class="flex gap-2 overflow-x-auto rounded-lg bg-slate-100 p-1">
@@ -113,6 +117,23 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
                 />
               </label>
             </div>
+            @if (isOpdPathway() && opdA1A2(); as a1a2) {
+              <section class="space-y-3 rounded-2xl border border-[#e7d6dc] bg-white p-4">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 class="text-sm font-semibold text-slate-900">OPD Case Sheet Section (A1–A2)</h3>
+                    <p class="text-xs text-slate-600">Identification, service enrollment &amp; baseline clinical profile (carried straight into the patient Case Sheet).</p>
+                  </div>
+                  <span class="rounded-full bg-[#f7edf0] px-2.5 py-1 text-xs font-semibold text-[#6B1D2F]">OPD Section</span>
+                </div>
+                <app-case-sheet-a1a2-fields
+                  [data]="a1a2"
+                  [editable]="true"
+                  [compact]="true"
+                  (patchChange)="patchOpdA1A2($event)"
+                />
+              </section>
+            }
             <p class="rounded-lg bg-blue-50 p-4 text-sm text-blue-900">
               Forward for Doctor consultation. The Doctor enters the diagnosis and prescribes reports before screening review and clearance.
             </p>
@@ -122,6 +143,8 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
               [machines]="state.machines()"
               [bookings]="state.bookings()"
               [patientName]="pat.name"
+              [defaultMachineId]="fetchedAssignment().machineId"
+              [defaultShift]="fetchedAssignment().shift"
               [value]="slot()"
               (slotChange)="slot.set($event)"
             />
@@ -151,6 +174,7 @@ export class ClinicalIntakeComponent {
   readonly slot = signal<IntakeSlot>({ date: '', shift: 'MR', machine: '' });
   readonly attenderName = signal('');
   readonly attender = signal('');
+  readonly opdA1A2 = signal<NurseFormData | null>(null);
 
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
@@ -163,6 +187,7 @@ export class ClinicalIntakeComponent {
   ];
 
   demoIdentifier = () => this.identifier().trim().toUpperCase();
+  isOpdPathway = () => this.pathway() === 'OPD';
   isEmergency = () => this.pathway() === 'Emergency';
 
   admissionMatch = computed(() =>
@@ -170,6 +195,11 @@ export class ClinicalIntakeComponent {
       p => p.id.toUpperCase() === this.demoIdentifier() || p.uhid === this.identifier().trim()
     )
   );
+
+  fetchedAssignment = computed(() => {
+    const p = this.fetchedPatient();
+    return p ? resolvePatientAssignment(p, this.state.bookings()) : {};
+  });
 
   fetchedPatient = computed<ClinicalRecord | undefined>(() => {
     const fId = this.fetchedIdentifier();
@@ -232,12 +262,17 @@ export class ClinicalIntakeComponent {
     this.pathway.set(next);
     this.identifier.set('');
     this.fetchedIdentifier.set('');
+    this.opdA1A2.set(null);
     this.error.set('');
     this.resetSlot();
   }
 
   resetSlot(): void {
     this.slot.set({ date: '', shift: 'MR', machine: '' });
+  }
+
+  patchOpdA1A2(patch: Partial<NurseFormData>): void {
+    this.opdA1A2.update(curr => (curr ? { ...curr, ...patch } : curr));
   }
 
   fetchPatient(): void {
@@ -252,6 +287,9 @@ export class ClinicalIntakeComponent {
     if (pat) {
       this.attenderName.set(pat.attenderName || '');
       this.attender.set(pat.attender || '');
+      this.opdA1A2.set(createDefaultNurseForm(pat));
+    } else {
+      this.opdA1A2.set(null);
     }
   }
 
@@ -285,6 +323,17 @@ export class ClinicalIntakeComponent {
         this.error.set(`This patient is already ${patient.status}. Open the existing profile instead of resetting the clinical workflow.`);
         return;
       }
+      const now = new Date().toISOString();
+      const opdForm = this.isOpdPathway() ? this.opdA1A2() : null;
+      const savedNurseForm: NurseFormData | undefined = opdForm
+        ? {
+            ...opdForm,
+            lastSavedAt: now,
+            a1a2UpdatedBy: this.state.actorDisplay('OPD'),
+            a1a2UpdatedAt: now,
+          }
+        : patient.nurseForm;
+
       this.submitted.emit({
         record: {
           ...patient,
@@ -292,7 +341,8 @@ export class ClinicalIntakeComponent {
           uhid: patient.uhid || (isInpatientRecord(patient) ? adm?.uhid : patient.id),
           attenderName: this.attenderName().trim(),
           attender: this.attender().trim(),
-          diagnosis: '',
+          diagnosis: opdForm?.primaryRenalDiagnosis?.trim() || '',
+          ...(savedNurseForm ? { nurseForm: savedNurseForm } : {}),
           vitals: null,
           vitalsSource: undefined,
           vitalsRecordedAt: undefined,
@@ -303,7 +353,7 @@ export class ClinicalIntakeComponent {
           note: '',
           schedule: '',
           sessionId: undefined,
-          intakeAt: new Date().toISOString(),
+          intakeAt: now,
           requestedAt: undefined,
           reportsSubmittedAt: undefined,
           clearedAt: undefined,
@@ -356,6 +406,8 @@ export class ClinicalIntakeComponent {
         scheduledAt: new Date().toISOString(),
         completedAt: undefined,
         sessionId: booking.id,
+        assignedMachineId: machine.id,
+        assignedShift: shiftObj.code as ShiftCode,
         pool,
         screening: {},
         screeningReviewed: false,
@@ -592,8 +644,8 @@ function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: S
           </div>
         }
 
-        <div [class]="directory() || isNurse() ? 'flex flex-wrap items-center justify-end gap-3' : 'sr-only'">
-          <h2 [class]="directory() ? 'text-lg font-semibold outline-none' : 'sr-only'">
+        <div [class]="isNurse() ? 'flex flex-wrap items-center justify-end gap-3' : 'sr-only'">
+          <h2 class="sr-only">
             {{ directory() ? 'Patient Profiles' : 'Patient records' }}
           </h2>
           @if (isNurse()) {

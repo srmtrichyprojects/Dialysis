@@ -186,7 +186,7 @@ export class MachineAccessRequestsComponent {
       <section [class]="panelCls + ' p-5'">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="text-xl font-semibold">HD-04-6TRV <span class="font-normal text-slate-600">@ Bay FS2</span></h2>
+            <h2 class="text-xl font-semibold">HD-04-6TRV <span class="font-normal text-slate-600">@ Bay {{ machine4().bay }}</span></h2>
             <p class="mt-1 text-sm text-slate-600">Your assigned 1:1 dialysis machine</p>
           </div>
           <app-badge [status]="machine4().status" />
@@ -369,9 +369,15 @@ export class TechnicianMyMachineComponent {
     const rec = this.activeRecord();
     if (!this.canTreat() || !rec) return;
     if (!this.state.updateMachineStatus(4, 'IN-SESSION')) return;
-    this.state.updateClinical({ ...rec, status: 'In Session' });
+    const now = new Date().toISOString();
+    this.state.updateClinical({
+      ...rec,
+      status: 'In Session',
+      dialysisStartedAt: now,
+      dialysisFinishedAt: undefined,
+    });
     this.state.remaining.set(14280);
-    this.state.showToast(`Dialysis started for ${this.state.activeTechnicianPatient().patient}.`);
+    this.state.showToast(`Dialysis started for ${this.state.activeTechnicianPatient().patient}. Intradialytic section is now open.`);
   }
 
   finishDialysis(): void {
@@ -380,6 +386,7 @@ export class TechnicianMyMachineComponent {
       this.state.showToast('No active clinical session to finish.');
       return;
     }
+    const now = new Date().toISOString();
     const active = this.state.activeTechnicianPatient();
     this.state.clinicalRecords.update(current => {
       const existing = current.find(p => p.id === active.uhid || p.name === active.patient);
@@ -397,7 +404,9 @@ export class TechnicianMyMachineComponent {
         vitals: existing.vitals || null,
         note: existing.note || 'Treatment completed.',
         status: 'Completed',
-        completedAt: new Date().toISOString(),
+        dialysisStartedAt: existing.dialysisStartedAt || now,
+        dialysisFinishedAt: now,
+        completedAt: now,
         schedule: `${new Date().toLocaleString()} · Dialysis completed · HD-04 · Bay FS2`,
         prescribed: existing.prescribed || [],
         uploads: existing.uploads || {},
@@ -405,7 +414,7 @@ export class TechnicianMyMachineComponent {
       return [...current.filter(p => p.id !== completed.id), completed];
     });
     this.state.updateMachineStatus(4, 'HOLD');
-    this.state.showToast('Dialysis finished. Machine locked pending cleaning and Doctor unlock.');
+    this.state.showToast('Dialysis finished. Machine locked and Post-Dialytic section is now open.');
     this.state.go('Cleaning Submission');
   }
 }

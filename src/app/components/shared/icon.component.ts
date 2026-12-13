@@ -14,6 +14,7 @@ const ICON_PATHS: Record<string, string> = {
   chevron: 'm14 6-6 6 6 6',
   clock: 'M12 8v5l3 2 M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0',
   check: 'm5 12 4 4L19 6',
+  edit: 'M12 20h9 M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z',
   upload: 'M12 16V3 m-5 5 5-5 5 5 M4 16v5h16v-5',
   download: 'M12 3v13 m-5-5 5 5 5-5 M4 16v5h16v-5',
   close: 'm6 6 12 12 M6 18 18 6',

@@ -4,6 +4,7 @@ import {
   BTN_CLS,
   Booking,
   CLINICAL_SEEDS,
+  CLINICAL_SHIFTS,
   FLEET,
   INPUT_CLS,
   MACHINE_GROUP_NAMES,
@@ -11,9 +12,11 @@ import {
   PANEL_CLS,
   PATIENTS,
   PATIENT_PROFILES,
+  PRIMARY_CLS,
   TECHNICIAN_CLINICAL_SEEDS,
   TECHNICIAN_SLOTS,
   TONES,
+  VERIFICATION_SEEDS,
   calendarAvailability,
   calendarAvailabilityTone,
   categoryForPool,
@@ -22,6 +25,7 @@ import {
   machinePoolName,
   patientCriticalAlert,
   pendingClinicalFormsForRole,
+  saveFile,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from './badge.component';
@@ -64,6 +68,132 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
   template: `
     <div class="space-y-4">
       @if (!selectedDate()) {
+        <!-- LEVEL 1 SWITCHER: BOOKINGS CALENDAR vs MONTHLY ATTENDANCE SHEET -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="inline-flex rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
+            <button
+              type="button"
+              (click)="dashboardMode.set('calendar')"
+              [class]="
+                'rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ' +
+                (dashboardMode() === 'calendar' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
+              "
+            >
+              Bookings Calendar
+            </button>
+            <button
+              type="button"
+              (click)="dashboardMode.set('attendance')"
+              [class]="
+                'rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ' +
+                (dashboardMode() === 'attendance' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
+              "
+            >
+              Monthly Attendance Sheet
+            </button>
+          </div>
+        </div>
+
+        @if (dashboardMode() === 'attendance') {
+          <!-- MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR SHEET -->
+          <section [class]="panelCls + ' space-y-5 p-4 md:p-5'">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <div class="flex flex-wrap items-end gap-3">
+                <app-month-year-selectors [value]="month()" (valueChange)="onMonthChange($event)" />
+                <label class="grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                  Machine ID &amp; Station
+                  <select
+                    aria-label="Select machine for monthly attendance sheet"
+                    [disabled]="technicianScope()"
+                    [class]="inputCls + ' w-auto!'"
+                    [ngModel]="attendanceMachineId()"
+                    (ngModelChange)="attendanceMachineId.set(+$event)"
+                  >
+                    @for (m of baseMachines(); track m.id) {
+                      <option [value]="m.id">HD-{{ pad(m.id) }} · Bay {{ m.bay }}</option>
+                    }
+                  </select>
+                </label>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" [class]="btnCls" (click)="downloadAttendanceCsv()">
+                  <app-icon name="download" className="h-4 w-4" />Download CSV
+                </button>
+                <button type="button" [class]="primaryCls" (click)="downloadAttendanceHtmlSheet()">
+                  <app-icon name="download" className="h-4 w-4" />Download Sheet
+                </button>
+              </div>
+            </div>
+
+            <!-- Paper-Replica Sheet View -->
+            <div class="overflow-x-auto rounded-xl border border-slate-300 bg-white p-4">
+              <div class="mb-3 text-center">
+                <p class="text-sm font-bold tracking-wide text-slate-900">TRICHY SRM MEDICAL COLLEGE HOSPITAL AND RESEARCH CENTRE</p>
+                <p class="text-[11px] text-slate-600">SRM Nagar, Trichy - Chennai Highway, Irungalur, Trichy - 621 105. (Accredited with NAAC A+ Grade)</p>
+                <h3 class="mt-2 text-xs font-bold uppercase tracking-wider text-slate-900">
+                  MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR - {{ month().getFullYear() }}
+                </h3>
+              </div>
+
+              <div class="grid grid-cols-1 border-x border-t border-slate-700 text-xs font-semibold text-slate-900 sm:grid-cols-2">
+                <div class="border-b border-slate-700 px-3 py-2 sm:border-r">
+                  MACHINE ID &amp; STATION : <span class="ml-1 font-mono">{{ attendanceSheetHeader().machineStation }}</span>
+                </div>
+                <div class="border-b border-slate-700 px-3 py-2">
+                  AFTER USE CLEANING LOG ID : <span class="ml-1 font-mono">{{ attendanceSheetHeader().cleaningLogId }}</span>
+                </div>
+              </div>
+
+              <table class="w-full min-w-[1060px] border-collapse border border-slate-700 text-center text-xs">
+                <thead class="bg-slate-100 font-semibold text-slate-900">
+                  <tr>
+                    <th class="border border-slate-700 px-2 py-2">Scheduled date</th>
+                    <th class="border border-slate-700 px-2 py-2">Shift</th>
+                    <th class="border border-slate-700 px-2 py-2">Patient Name &amp; UHID Label</th>
+                    <th class="border border-slate-700 px-2 py-2">Serology Report</th>
+                    <th class="border border-slate-700 px-2 py-2">Planned time</th>
+                    <th class="border border-slate-700 px-2 py-2">Attendance Status (Yes/No) If Missed Reason</th>
+                    <th class="border border-slate-700 px-2 py-2">Arrival Time</th>
+                    <th class="border border-slate-700 px-2 py-2">Dialysis Session ID</th>
+                    <th class="border border-slate-700 px-2 py-2">Actual machine ID</th>
+                    <th class="border border-slate-700 px-2 py-2">HD Start Time</th>
+                    <th class="border border-slate-700 px-2 py-2">HD Finish Time</th>
+                    <th class="border border-slate-700 px-2 py-2">Technician Sign</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (row of attendanceRows(); track row.dateIso + '-' + row.shiftCode) {
+                    <tr>
+                      @if (row.showDateCell) {
+                        <td [attr.rowspan]="row.dateRowSpan" class="border border-slate-700 bg-slate-50 px-2 py-2 font-mono font-semibold text-slate-900">
+                          {{ row.dateFormatted }}
+                        </td>
+                      }
+                      <td class="border border-slate-700 px-2 py-2 font-semibold">{{ row.shiftCode }}</td>
+                      <td class="border border-slate-700 px-2 py-2 text-left">{{ row.patientLabel }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.serology }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.plannedTime }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.attendance }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.arrivalTime }}</td>
+                      <td class="border border-slate-700 px-2 py-2 font-mono text-[11px]">{{ row.sessionId }}</td>
+                      <td class="border border-slate-700 px-2 py-2 font-mono">{{ row.actualMachine }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.hdStartTime }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.hdFinishTime }}</td>
+                      <td class="border border-slate-700 px-2 py-2">{{ row.technicianSign }}</td>
+                    </tr>
+                  }
+                  @if (!attendanceRows().length) {
+                    <tr>
+                      <td colspan="12" class="border border-slate-700 p-6 text-center text-slate-600">
+                        No scheduled dialysis sessions found for HD-{{ pad(attendanceMachineId()) }} in this month.
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          </section>
+        } @else {
         <!-- LEVEL 1: MONTHLY BOOKINGS CALENDAR -->
         <section [class]="panelCls + ' p-4 md:p-5'">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -142,6 +272,7 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
             }
           </div>
         </section>
+        }
       } @else if (!selectedMachineId()) {
         <!-- LEVEL 2: MACHINE GRID FOR SELECTED DATE -->
         <section [class]="panelCls">
@@ -457,6 +588,7 @@ export class ScheduleDashboardComponent {
   readonly technicianScope = input(false);
 
   readonly btnCls = BTN_CLS;
+  readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
   readonly tones = TONES;
@@ -472,6 +604,8 @@ export class ScheduleDashboardComponent {
 
   readonly todayKey = localDateKey(new Date());
   readonly month = signal(new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  readonly dashboardMode = signal<'calendar' | 'attendance'>('calendar');
+  readonly attendanceMachineId = signal(4);
   readonly pool = signal('All categories');
   readonly bay = signal<string>('All Bays');
   readonly bayMenuOpen = signal(false);
@@ -721,5 +855,221 @@ export class ScheduleDashboardComponent {
 
   openPatientProfile(key: string): void {
     this.state.openClinicalPatientByKey(key);
+  }
+
+  readonly attendanceSheetHeader = computed(() => {
+    const id = this.technicianScope() ? 4 : this.attendanceMachineId();
+    const machine = this.state.machines().find(m => m.id === id) || FLEET[id - 1];
+    const ev = this.state.evidence()[id];
+    const seed = VERIFICATION_SEEDS[id];
+    const cleaningLogId = ev?.run || ev?.cycle || seed?.run || seed?.cycle || `CLN-HD${this.pad(id)}`;
+    return {
+      machineId: id,
+      machineStation: `HD-${this.pad(id)} · Bay ${machine?.bay || 'FS1'}`,
+      cleaningLogId,
+    };
+  });
+
+  readonly attendanceRows = computed(() => {
+    const m = this.month();
+    const prefix = `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
+    const targetMachine = this.technicianScope() ? 4 : this.attendanceMachineId();
+    const machine = this.state.machines().find(item => item.id === targetMachine) || FLEET[targetMachine - 1];
+    const ev = this.state.evidence()[targetMachine];
+    const seed = VERIFICATION_SEEDS[targetMachine];
+    const techSignDefault = ev?.cleanedByName || seed?.tech || machine?.technician || 'Assigned Tech';
+
+    const monthBookings = this.sessions().filter(b => b.date.startsWith(prefix) && b.machine === targetMachine);
+    const byDate = new Map<string, Booking[]>();
+    for (const b of monthBookings) {
+      byDate.set(b.date, [...(byDate.get(b.date) || []), b]);
+    }
+    const sortedDates = [...byDate.keys()].sort();
+    const shiftOrder = ['MR', 'AF', 'EV'] as const;
+
+    const rows: {
+      dateIso: string;
+      dateFormatted: string;
+      showDateCell: boolean;
+      dateRowSpan: number;
+      shiftCode: string;
+      patientLabel: string;
+      serology: string;
+      plannedTime: string;
+      attendance: string;
+      arrivalTime: string;
+      sessionId: string;
+      actualMachine: string;
+      hdStartTime: string;
+      hdFinishTime: string;
+      technicianSign: string;
+    }[] = [];
+
+    for (const dateIso of sortedDates) {
+      const dateFormatted = `${dateIso.slice(8, 10)}.${dateIso.slice(5, 7)}.${dateIso.slice(0, 4)}`;
+      const dateBookings = byDate.get(dateIso) || [];
+      const activeCodes = shiftOrder.filter(code => dateBookings.some(b => b.shift === code));
+      const rowCodes = activeCodes.length ? shiftOrder : [];
+
+      rowCodes.forEach((code, idx) => {
+        const b = dateBookings.find(item => item.shift === code);
+        const shiftMeta = CLINICAL_SHIFTS.find(s => s.code === code);
+        const prof = b ? PATIENT_PROFILES.find(p => p.name === b.patient) : undefined;
+        const rec = b
+          ? this.state.clinicalRecords().find(r => r.name === b.patient || r.sessionId === b.id || (prof && (r.id === prof.uhid || r.uhid === prof.uhid)))
+          : undefined;
+
+        const uhid = rec?.uhid || rec?.id || prof?.uhid || '';
+        const hcv = rec?.screening?.['Anti-HCV'] || (rec?.pool === 'HCV' ? 'Pos' : 'Neg');
+        const hbv = rec?.screening?.['HBsAg'] || (rec?.pool === 'HBV' ? 'Pos' : 'Neg');
+        const serology = b ? `HCV:${hcv || 'Pend'} · HBV:${hbv || 'Pend'}` : '';
+
+        const deviation = rec?.nurseForm?.attendanceDeviations?.find(
+          d => d.scheduledDateTime.includes(dateIso) || d.scheduledDateTime.includes(dateFormatted)
+        );
+        const started = rec?.dialysisStartedAt ? new Date(rec.dialysisStartedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        const finished = rec?.nurseForm?.hdFinished || (rec?.dialysisFinishedAt ? new Date(rec.dialysisFinishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : rec?.completedAt ? new Date(rec.completedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+        const arrival = rec?.intakeAt ? new Date(rec.intakeAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+        const attendance = !b
+          ? ''
+          : deviation?.reasonContacted
+            ? `No · ${deviation.reasonContacted}`
+            : rec?.status === 'In Session' || rec?.status === 'Completed' || rec?.dialysisStartedAt
+              ? 'Yes'
+              : 'Scheduled';
+
+        rows.push({
+          dateIso,
+          dateFormatted,
+          showDateCell: idx === 0,
+          dateRowSpan: rowCodes.length,
+          shiftCode: code,
+          patientLabel: b ? `${b.patient}${uhid ? ' (' + uhid + ')' : ''}` : '—',
+          serology,
+          plannedTime: b ? shiftMeta?.time || code : '',
+          attendance,
+          arrivalTime: b ? arrival || '—' : '',
+          sessionId: b ? b.id : '',
+          actualMachine: b ? `HD-${this.pad(b.machine)}` : '',
+          hdStartTime: b ? started || '—' : '',
+          hdFinishTime: b ? finished || '—' : '',
+          technicianSign: b ? techSignDefault : '',
+        });
+      });
+    }
+    return rows;
+  });
+
+  downloadAttendanceCsv(): void {
+    const hdr = this.attendanceSheetHeader();
+    const m = this.month();
+    const lines = [
+      `"MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR - ${m.getFullYear()}"`,
+      `"MACHINE ID & STATION","${hdr.machineStation}","AFTER USE CLEANING LOG ID","${hdr.cleaningLogId}"`,
+      `"Scheduled date","Shift","Patient Name & UHID Label","Serology Report","Planned time","Attendance Status","Arrival Time","Dialysis Session ID","Actual machine ID","HD Start Time","HD Finish Time","Technician Sign"`,
+      ...this.attendanceRows().map(r =>
+        [
+          r.dateFormatted,
+          r.shiftCode,
+          r.patientLabel,
+          r.serology,
+          r.plannedTime,
+          r.attendance,
+          r.arrivalTime,
+          r.sessionId,
+          r.actualMachine,
+          r.hdStartTime,
+          r.hdFinishTime,
+          r.technicianSign,
+        ]
+          .map(v => `"${String(v || '').replace(/"/g, '""')}"`)
+          .join(',')
+      ),
+    ];
+    saveFile(lines.join('\n'), `attendance-calendar-HD${this.pad(hdr.machineId)}-${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}.csv`, 'text/csv;charset=utf-8');
+  }
+
+  downloadAttendanceHtmlSheet(): void {
+    const hdr = this.attendanceSheetHeader();
+    const m = this.month();
+    const esc = (s: string) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const bodyRows = this.attendanceRows()
+      .map(
+        r => `<tr>
+          ${r.showDateCell ? `<td rowspan="${r.dateRowSpan}" class="date-cell">${esc(r.dateFormatted)}</td>` : ''}
+          <td>${esc(r.shiftCode)}</td>
+          <td style="text-align:left">${esc(r.patientLabel)}</td>
+          <td>${esc(r.serology)}</td>
+          <td>${esc(r.plannedTime)}</td>
+          <td>${esc(r.attendance)}</td>
+          <td>${esc(r.arrivalTime)}</td>
+          <td class="mono">${esc(r.sessionId)}</td>
+          <td class="mono">${esc(r.actualMachine)}</td>
+          <td>${esc(r.hdStartTime)}</td>
+          <td>${esc(r.hdFinishTime)}</td>
+          <td>${esc(r.technicianSign)}</td>
+        </tr>`
+      )
+      .join('\n');
+
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Monthly Dialysis Patient Machine Attendance Calendar - ${m.getFullYear()}</title>
+<style>
+  @page { size: A4 landscape; margin: 10mm; }
+  body { font-family: "Times New Roman", serif; color: #111; margin: 16px; }
+  .hdr { text-align: center; margin-bottom: 10px; }
+  .hdr h1 { font-size: 15px; margin: 0; letter-spacing: 0.4px; }
+  .hdr p { font-size: 11px; margin: 2px 0; }
+  .hdr h2 { font-size: 12px; margin: 8px 0 0; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  th, td { border: 1px solid #222; padding: 5px 6px; text-align: center; vertical-align: middle; }
+  th { background: #f3f3f3; font-weight: 700; }
+  .meta-row td { text-align: left; font-weight: 700; padding: 6px 8px; }
+  .date-cell { writing-mode: vertical-rl; transform: rotate(180deg); font-weight: 700; background: #fafafa; white-space: nowrap; }
+  .mono { font-family: monospace; font-size: 10px; }
+  @media print { .no-print { display: none; } body { margin: 0; } }
+</style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom:10px;text-align:right">
+    <button onclick="window.print()" style="padding:6px 14px;font-weight:600;cursor:pointer">Print / Save as PDF</button>
+  </div>
+  <div class="hdr">
+    <h1>TRICHY SRM MEDICAL COLLEGE HOSPITAL AND RESEARCH CENTRE</h1>
+    <p>SRM Nagar, Trichy - Chennai Highway, Irungalur, Trichy - 621 105. (Accredited with NAAC A+ Grade)</p>
+    <p><strong>TRICHY SRM MEDICAL COLLEGE HOSPITAL AND RESEARCH CENTRE | DIALYSIS SERVICES</strong></p>
+    <h2>MONTHLY DIALYSIS PATIENT MACHINE ATTENDANCE CALENDAR - ${m.getFullYear()}</h2>
+  </div>
+  <table>
+    <tr class="meta-row">
+      <td colspan="6">MACHINE ID &amp; STATION : ${esc(hdr.machineStation)}</td>
+      <td colspan="6">AFTER USE CLEANING LOG ID : ${esc(hdr.cleaningLogId)}</td>
+    </tr>
+    <thead>
+      <tr>
+        <th>Scheduled date</th>
+        <th>Shift</th>
+        <th>Patient Name &amp; UHID Label</th>
+        <th>Serology Report</th>
+        <th>Planned time</th>
+        <th>Attendance Status (Yes/No) If Missed Reason</th>
+        <th>Arrival Time</th>
+        <th>Dialysis Session ID</th>
+        <th>Actual machine ID</th>
+        <th>HD Start Time</th>
+        <th>HD Finish Time</th>
+        <th>Technician Sign</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${bodyRows || '<tr><td colspan="12">No bookings recorded for this machine and month.</td></tr>'}
+    </tbody>
+  </table>
+</body>
+</html>`;
+    saveFile(html, `attendance-calendar-HD${this.pad(hdr.machineId)}-${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}.html`, 'text/html;charset=utf-8');
   }
 }
