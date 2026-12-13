@@ -86,6 +86,7 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
   if (existing) {
     const cloned = cloneForm(existing);
     if (!cloned.dialysisType && prevTypeAuto) cloned.dialysisType = prevTypeAuto;
+    if (!cloned.accessLocation && patient.accessLocation) cloned.accessLocation = patient.accessLocation;
     return cloned;
   }
 
@@ -107,6 +108,7 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
     outsideDialysis: [{ centre: '', dates: '', sessions: '', access: '', recordAvailable: '' }],
     exposureHistory: DEFAULT_EXPOSURE_CATEGORIES.map(category => ({ category, dateFacility: '', source: '' })),
     accessType: patient.access && patient.access !== 'Not recorded' ? patient.access : '',
+    accessLocation: patient.accessLocation || '',
     accessSide: patient.access?.toLowerCase().includes('left') ? 'Left' : patient.access?.toLowerCase().includes('right') ? 'Right' : '',
     anatomicalSite: patient.access?.toLowerCase().includes('forearm') ? 'Forearm' : '',
     accessCreationDate: '',
@@ -770,21 +772,36 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
             <!-- A5. Vascular access master -->
             <div>
               <h5 class="mb-3 text-sm font-semibold text-slate-900">A5. Vascular access master</h5>
-              <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
-                  Access type
-                  @let errAccType = showError(isBlank(form().accessType));
-                  <select [disabled]="isFrozen()" [attr.data-invalid]="errAccType ? 'true' : null" [class]="fieldCls(inputCls, errAccType)" [ngModel]="form().accessType" (ngModelChange)="setField('accessType', $event)">
-                    <option value="">Select access type</option>
-                    <option value="AVF">AVF (AV Fistula)</option>
-                    <option value="AVG">AVG (AV Graft)</option>
-                    <option value="Tunneled CVC">Tunneled CVC</option>
-                    <option value="Non-Tunneled CVC">Non-Tunneled CVC</option>
-                    <option value="TDC">TDC</option>
-                    <option value="Permcath">Permcath</option>
-                  </select>
-                  @if (errAccType) { <p class="text-xs font-medium text-red-700">Required</p> }
-                </label>
+              <div class="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
+                <div class="grid min-w-0 gap-3">
+                  <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                    Access type
+                    @let errAccType = showError(isBlank(form().accessType));
+                    <select [disabled]="isFrozen()" [attr.data-invalid]="errAccType ? 'true' : null" [class]="fieldCls(inputCls, errAccType)" [ngModel]="form().accessType" (ngModelChange)="setField('accessType', $event)">
+                      <option value="">Select access type</option>
+                      <option value="AVF">AVF (AV Fistula)</option>
+                      <option value="AVG">AVG (AV Graft)</option>
+                      <option value="Tunneled CVC">Tunneled CVC</option>
+                      <option value="Non-Tunneled CVC">Non-Tunneled CVC</option>
+                      <option value="TDC">TDC</option>
+                      <option value="Permcath">Permcath</option>
+                    </select>
+                    @if (errAccType) { <p class="text-xs font-medium text-red-700">Required</p> }
+                  </label>
+
+                  <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+                    Access location
+                    <textarea
+                      rows="2"
+                      maxlength="300"
+                      [disabled]="isFrozen()"
+                      [class]="inputCls + ' min-h-20 py-2.5'"
+                      [ngModel]="form().accessLocation || ''"
+                      (ngModelChange)="setField('accessLocation', $event)"
+                      placeholder="Comments on vascular access location..."
+                    ></textarea>
+                  </label>
+                </div>
 
                 <fieldset class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700" [attr.data-invalid]="showError(isBlank(form().accessSide)) ? 'true' : null">
                   <legend class="text-sm font-medium text-slate-700">Access side</legend>
@@ -1902,6 +1919,7 @@ export class NursePatientFormComponent {
       outsideDialysis: [],
       exposureHistory: [],
       accessType: '',
+      accessLocation: '',
       accessSide: '',
       anatomicalSite: '',
       accessCreationDate: '',

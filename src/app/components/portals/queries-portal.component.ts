@@ -307,7 +307,7 @@ export class CleaningQueryConversationComponent {
   imports: [FormsModule, IconComponent, DialogComponent, EmptyStateArtComponent, CleaningQueryConversationComponent],
   template: `
     <div class="space-y-5">
-      <div class="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         @for (stat of queryStats(); track stat.label) {
           <button
             type="button"
@@ -606,15 +606,18 @@ export class QueriesPortalComponent {
     return this.inbox().filter(
       q =>
         `${q.subject} ${q.senderName} ${q.recipientName}`.toLowerCase().includes(term) &&
-        (f === 'All queries' || (f === 'Unread' ? this.unreadOf(q) > 0 : this.isAwaiting(q)))
+        (f === 'All queries' || this.unreadOf(q) > 0 || this.isAwaiting(q))
     );
   });
 
-  readonly queryStats = computed(() => [
-    { label: 'All queries', count: this.inbox().length, icon: 'log', sub: 'All conversations' },
-    { label: 'Unread', count: this.unreadCount(), icon: 'bell', sub: 'To be reviewed' },
-    { label: 'Awaiting response', count: this.inbox().filter(q => this.isAwaiting(q)).length, icon: 'clock', sub: 'Waiting for a reply' },
-  ]);
+  readonly queryStats = computed<{ label: string; count: string | number; icon: string; sub: string }[]>(() => {
+    const unread = this.unreadCount();
+    const awaiting = this.inbox().filter(q => this.isAwaiting(q)).length;
+    return [
+      { label: 'All queries', count: this.inbox().length, icon: 'log', sub: 'All conversations' },
+      { label: 'Unread / Awaiting response', count: `${unread}/${awaiting}`, icon: 'bell', sub: 'To be reviewed / Waiting reply' },
+    ];
+  });
 
   unreadOf(q: StaffQuery): number {
     const person = this.actorId();

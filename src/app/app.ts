@@ -288,7 +288,7 @@ import { PatientPagesComponent, PatientPassportComponent } from './components/po
 
             <!-- ADMIN ANALYTICS (formerly Overview) -->
             @if (state.role() === 'Admin' && state.view() === 'Analytics') {
-              <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 @for (kpi of overviewKpis(); track kpi[0]) {
                   <section [class]="panelCls + ' p-4'">
                     <div class="flex items-center justify-between gap-2">
@@ -758,16 +758,17 @@ export class App {
     return this.state.role() === 'Patient' ? this.state.patientNavLabel(v) : v;
   });
 
-  readonly overviewKpis = computed<[string, number, string, string][]>(() => {
+  readonly overviewKpis = computed<[string, string | number, string, string][]>(() => {
     const machines = this.state.machines();
     const total = machines.length;
     const count = (status: Status) => machines.filter(m => m.status === status).length;
     const active = count('IN-SESSION');
+    const ready = count('READY');
+    const locked = count('HOLD');
     return [
       ['Total fleet', total, 'Across all dedicated pools', 'machine'],
       ['Active in-session', active, `${total ? Math.round((active / total) * 100) : 0}% fleet utilization`, 'heart'],
-      ['Ready for treatment', count('READY'), 'Cleaned & independently verified', 'check'],
-      ['Locked machines', count('HOLD'), 'Awaiting independent clearance', 'shield'],
+      ['Ready / Locked machines', `${ready}/${locked}`, 'Cleaned & verified / Awaiting clearance', 'shield'],
     ];
   });
 

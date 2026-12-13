@@ -504,6 +504,52 @@ export class OpdActionTableComponent {
   hasConcern = (p: ClinicalRecord) => Boolean(patientCriticalAlert(p) || p.complication?.trim());
 }
 
+interface StatusGroupTileDef {
+  key: string;
+  label: string;
+  statuses: ClinicalRecord['status'][];
+  icon: string;
+  tone: string;
+}
+
+const COMBINED_STATUS_GROUPS: StatusGroupTileDef[] = [
+  { key: 'Scheduled/Pending Schedule', label: 'Scheduled / Pending Schedule', statuses: ['Scheduled', 'Pending Schedule'], icon: 'calendar', tone: 'text-blue-700' },
+  { key: 'In Session', label: 'In Session', statuses: ['In Session'], icon: 'machine', tone: 'text-indigo-700' },
+  { key: 'Reports Uploaded/Awaiting Reports', label: 'Reports Uploaded / Awaiting Reports', statuses: ['Reports Uploaded', 'Awaiting Reports'], icon: 'check', tone: 'text-emerald-700' },
+  { key: 'New Consultation', label: 'New Consultation', statuses: ['New Consultation'], icon: 'log', tone: 'text-amber-700' },
+  { key: 'Completed', label: 'Completed', statuses: ['Completed'], icon: 'check', tone: 'text-slate-700' },
+];
+
+const ALL_PATIENT_TILE_GROUPS = COMBINED_STATUS_GROUPS.filter(g =>
+  ['Scheduled/Pending Schedule', 'Reports Uploaded/Awaiting Reports', 'New Consultation'].includes(g.key)
+);
+
+function buildGroupTiles(
+  records: ClinicalRecord[],
+  groups: StatusGroupTileDef[],
+  omitZero = false
+): { key: string; label: string; count: string | number; icon: string; tone: string }[] {
+  const tiles: { key: string; label: string; count: string | number; icon: string; tone: string }[] = [];
+  for (const group of groups) {
+    const counts = group.statuses.map(status => records.filter(p => p.status === status).length);
+    if (omitZero && !counts.some(c => c > 0)) continue;
+    tiles.push({
+      key: group.key,
+      label: group.label,
+      count: counts.length > 1 ? counts.join('/') : counts[0],
+      icon: group.icon,
+      tone: group.tone,
+    });
+  }
+  return tiles;
+}
+
+function matchesStatusGroup(record: ClinicalRecord, filterKey: string, groups: StatusGroupTileDef[]): boolean {
+  if (filterKey === 'All') return true;
+  const group = groups.find(g => g.key === filterKey);
+  return group ? group.statuses.includes(record.status) : record.status === filterKey;
+}
+
 @Component({
   selector: 'app-clinical-worklist',
   standalone: true,
@@ -522,7 +568,7 @@ export class OpdActionTableComponent {
     } @else {
       <div class="space-y-5">
         @if (!directory()) {
-          <div [class]="'grid gap-3 ' + (isNurse() ? 'grid-cols-1 md:grid-cols-3' : 'grid-cols-2 lg:grid-cols-4')">
+          <div [class]="'grid gap-3 ' + (isNurse() ? 'grid-cols-1 md:grid-cols-2' : 'grid-cols-1 md:grid-cols-3')">
             @for (st of stats(); track st.label) {
               <button
                 type="button"
@@ -648,26 +694,31 @@ export class ClinicalWorklistComponent {
     if (this.directory()) return this.state.clinicalRecords();
     if (this.isNurse()) {
       const f = this.filter();
-      return this.actionRows().filter(p => f === 'All Actions' || p.status === f);
+      if (f === 'All Actions' || f === 'Pending Schedule / Awaiting Reports') {
+        return this.actionRows();
+      }
+      return this.actionRows().filter(p => p.status === f);
     }
     return this.doctorRows();
   });
 
-  stats = computed(() => {
+  stats = computed<{ label: string; count: string | number; icon: string }[]>(() => {
     if (this.isNurse()) {
       const rows = this.actionRows();
+      const pending = rows.filter(p => p.status === 'Pending Schedule').length;
+      const awaiting = rows.filter(p => p.status === 'Awaiting Reports').length;
       return [
         { label: 'All Actions', count: rows.length, icon: 'log' },
-        { label: 'Awaiting Reports', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'upload' },
-        { label: 'Pending Schedule', count: rows.filter(p => p.status === 'Pending Schedule').length, icon: 'calendar' },
+        { label: 'Pending Schedule / Awaiting Reports', count: `${pending}/${awaiting}`, icon: 'calendar' },
       ];
     }
     const rows = this.doctorRows();
+    const uploaded = rows.filter(p => p.status === 'Reports Uploaded').length;
+    const awaiting = rows.filter(p => p.status === 'Awaiting Reports').length;
     return [
       { label: 'Total Assigned', count: rows.length, icon: 'users' },
+      { label: 'Reports Uploaded / Awaiting Reports', count: `${uploaded}/${awaiting}`, icon: 'upload' },
       { label: 'New Consultation', count: rows.filter(p => p.status === 'New Consultation').length, icon: 'heart' },
-      { label: 'Pending Reports Submission', count: rows.filter(p => p.status === 'Awaiting Reports').length, icon: 'upload' },
-      { label: 'Reports Uploaded', count: rows.filter(p => p.status === 'Reports Uploaded').length, icon: 'check' },
     ];
   });
 
@@ -694,25 +745,25 @@ export class ClinicalWorklistComponent {
       />
     } @else {
       <div class="space-y-4">
-        <div aria-label="Patient status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          @for (item of summaries; track item.status) {
+        <div aria-label="Patient status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          @for (item of tileSummaries(); track item.key) {
             <button
               type="button"
-              [attr.aria-pressed]="statusFilter() === item.status"
-              (click)="toggleFilter(item.status)"
+              [attr.aria-pressed]="statusFilter() === item.key"
+              (click)="toggleFilter(item.key)"
               [class]="
                 panelCls +
-                ' flex min-h-32 flex-col justify-between gap-4 p-4 text-left last:col-span-2 md:last:col-span-1 focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
-                (statusFilter() === item.status ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
+                ' flex min-h-32 flex-col justify-between gap-4 p-4 text-left focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                (statusFilter() === item.key ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : '')
               "
             >
               <span class="flex justify-between gap-2">
-                <span class="text-sm font-medium text-slate-600">{{ item.status }}</span>
+                <span class="text-sm font-medium text-slate-600">{{ item.label }}</span>
                 <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + item.tone">
                   <app-icon [name]="item.icon" className="h-4 w-4" />
                 </span>
               </span>
-              <span class="text-2xl font-semibold">{{ countByStatus(item.status) }}</span>
+              <span class="text-2xl font-semibold">{{ item.count }}</span>
             </button>
           }
         </div>
@@ -735,6 +786,8 @@ export class ClinicalWorklistComponent {
                 (ngModelChange)="statusFilter.set($event)"
               >
                 <option value="All">All statuses</option>
+                <option value="Scheduled/Pending Schedule">Scheduled / Pending Schedule</option>
+                <option value="Reports Uploaded/Awaiting Reports">Reports Uploaded / Awaiting Reports</option>
                 @for (item of summaries; track item.status) {
                   <option [value]="item.status">{{ item.status }}</option>
                 }
@@ -773,6 +826,10 @@ export class NurseAllPatientsComponent {
     { status: 'New Consultation', icon: 'log', tone: 'text-amber-700' },
   ];
 
+  readonly tileSummaries = computed(() =>
+    buildGroupTiles(this.state.clinicalRecords(), ALL_PATIENT_TILE_GROUPS)
+  );
+
   selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   visible = computed(() => {
@@ -780,10 +837,9 @@ export class NurseAllPatientsComponent {
     const q = this.query().toLowerCase();
     return this.state
       .clinicalRecords()
-      .filter(p => (f === 'All' || p.status === f) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
+      .filter(p => matchesStatusGroup(p, f, ALL_PATIENT_TILE_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q));
   });
 
-  countByStatus = (status: string) => this.state.clinicalRecords().filter(p => p.status === status).length;
   detailRole = () => (this.state.role() === 'Nurse' ? 'Nurse' : 'OPD');
 
   toggleFilter(status: string): void {
@@ -808,7 +864,7 @@ export class NurseAllPatientsComponent {
       />
     } @else {
       <div class="space-y-4">
-        <div aria-label="Pending form status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div aria-label="Pending form status summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           @for (tile of statusTiles(); track tile.key) {
             <button
               type="button"
@@ -874,16 +930,6 @@ export class NursePatientQueueComponent {
   readonly panelCls = PANEL_CLS;
   readonly inputCls = INPUT_CLS;
 
-  private readonly statusMeta: { status: ClinicalRecord['status']; icon: string; tone: string }[] = [
-    { status: 'Scheduled', icon: 'calendar', tone: 'text-blue-700' },
-    { status: 'In Session', icon: 'machine', tone: 'text-indigo-700' },
-    { status: 'Pending Schedule', icon: 'clock', tone: 'text-purple-700' },
-    { status: 'Reports Uploaded', icon: 'check', tone: 'text-emerald-700' },
-    { status: 'Awaiting Reports', icon: 'shield', tone: 'text-red-700' },
-    { status: 'New Consultation', icon: 'log', tone: 'text-amber-700' },
-    { status: 'Completed', icon: 'check', tone: 'text-slate-700' },
-  ];
-
   readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
 
   readonly pendingRecords = computed(() =>
@@ -892,23 +938,17 @@ export class NursePatientQueueComponent {
 
   readonly statusTiles = computed(() => {
     const pending = this.pendingRecords();
-    const tiles: { key: string; label: string; count: number; icon: string; tone: string }[] = [
-      { key: 'All', label: 'All Pending', count: pending.length, icon: 'users', tone: 'text-[#6B1D2F]' },
+    return [
+      { key: 'All', label: 'All Pending', count: pending.length as string | number, icon: 'users', tone: 'text-[#6B1D2F]' },
+      ...buildGroupTiles(pending, COMBINED_STATUS_GROUPS, true),
     ];
-    for (const meta of this.statusMeta) {
-      const count = pending.filter(p => p.status === meta.status).length;
-      if (count > 0) {
-        tiles.push({ key: meta.status, label: meta.status, count, icon: meta.icon, tone: meta.tone });
-      }
-    }
-    return tiles;
   });
 
   readonly visible = computed(() => {
     const f = this.statusFilter();
     const q = this.query().toLowerCase();
     return this.pendingRecords().filter(
-      p => (f === 'All' || p.status === f) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q)
+      p => matchesStatusGroup(p, f, COMBINED_STATUS_GROUPS) && `${p.name} ${p.id} ${p.uhid || ''}`.toLowerCase().includes(q)
     );
   });
 

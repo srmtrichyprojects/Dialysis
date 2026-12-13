@@ -897,7 +897,7 @@ export class AddMachineComponent {
   imports: [FormsModule, DialogComponent],
   template: `
     <div class="space-y-4">
-      <div class="grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
         @for (card of summaryCards(); track card[0]) {
           <section [class]="panelCls + ' p-4'">
             <p class="text-sm text-slate-600">{{ card[0] }}</p>
@@ -1033,13 +1033,14 @@ export class UsersPageComponent {
   readonly formRole = signal<Role>('Nurse');
   readonly formStatus = signal<'Active' | 'Inactive'>('Active');
 
-  readonly summaryCards = computed<[string, number][]>(() => {
+  readonly summaryCards = computed<[string, string | number][]>(() => {
     const u = this.state.users();
+    const active = u.filter(x => x.status === 'Active').length;
+    const clinical = u.filter(x => ['OPD', 'Nurse', 'Doctor', 'Technician'].includes(x.role)).length;
+    const admins = u.filter(x => x.role === 'Admin').length;
     return [
-      ['Total users', u.length],
-      ['Active', u.filter(x => x.status === 'Active').length],
-      ['Clinical staff', u.filter(x => ['OPD', 'Nurse', 'Doctor', 'Technician'].includes(x.role)).length],
-      ['Administrators', u.filter(x => x.role === 'Admin').length],
+      ['Total / Active users', `${u.length}/${active}`],
+      ['Clinical staff / Administrators', `${clinical}/${admins}`],
     ];
   });
 
@@ -1157,7 +1158,7 @@ export class UsersPageComponent {
           </div>
         </section>
 
-        <div class="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
           @for (kpi of detailKpis(rec); track kpi[0]) {
             <section [class]="panelCls + ' p-4 md:p-5'">
               <div class="flex items-center justify-between gap-2">
@@ -1606,9 +1607,12 @@ export class AuditWorkHistoryComponent {
     const duration =
       elapsed === null ? (rec.demo ? 'Not yet resolved' : 'Not recorded') : `${Math.floor(elapsed / 60)}h ${elapsed % 60}m`;
     const photoCount = recEvents.reduce((sum, event) => sum + (event.photos?.length || 0), 0);
+    const rolesSummary = people
+      .map(p => p.role)
+      .filter((r, i, a) => a.indexOf(r) === i)
+      .join(' · ');
     return [
-      ['Total activities', String(recEvents.length), 'log', `${rec.events.length - recEvents.length} pending steps`],
-      ['People involved', String(people.length), 'users', people.map(p => p.role).filter((r, i, a) => a.indexOf(r) === i).join(' · ')],
+      ['Activities / People', `${recEvents.length}/${people.length}`, 'users', `${rec.events.length - recEvents.length} pending steps · ${rolesSummary}`],
       ['Time to resolve', duration, 'clock', resolved ? 'Raised to resolution' : 'Workflow not completed'],
       ['Current status', rec.status, 'shield', `${photoCount} supporting photographs`],
     ];

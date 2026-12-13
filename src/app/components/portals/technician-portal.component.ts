@@ -252,7 +252,7 @@ export class MachineAccessRequestsComponent {
           <p class="mt-3 text-sm">{{ bannerBottom() }}</p>
         </div>
 
-        <div class="my-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <div class="my-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           @for (metric of metrics(); track metric[0]) {
             <div class="rounded-lg border border-slate-200 p-4">
               <p class="text-xs text-slate-600">{{ metric[0] }}</p>
@@ -340,8 +340,7 @@ export class TechnicianMyMachineComponent {
   readonly metrics = computed<[string, string][]>(() => {
     const running = this.machine4().status === 'IN-SESSION';
     return [
-      ['Blood flow Qb', running ? '300 mL/min' : '—'],
-      ['Dialysate Qd', running ? '500 mL/min' : '—'],
+      ['Blood flow Qb / Dialysate Qd', running ? '300 / 500 mL/min' : '—'],
       ['UF removed', running ? '1.6 / 2.5 L' : '—'],
       ['Blood pressure', running ? '128/82 mmHg' : '—'],
     ];

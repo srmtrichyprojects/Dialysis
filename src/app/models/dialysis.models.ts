@@ -313,6 +313,7 @@ export interface NurseFormData {
   outsideDialysis: OutsideDialysisRow[];
   exposureHistory: ExposureHistoryRow[];
   accessType: string;
+  accessLocation?: string;
   accessSide: 'Right' | 'Left' | '';
   anatomicalSite: string;
   accessCreationDate: string;
@@ -549,6 +550,7 @@ export interface ClinicalRecord {
   pool: string;
   note: string;
   access: string;
+  accessLocation?: string;
   customReports?: string[];
   prescriptionNote?: string;
   intakeAt?: string;

@@ -424,9 +424,25 @@ import { TechnicianPatientFormComponent } from './technician-patient-form.compon
                   }
                 </select>
               </label>
+              <label class="mt-3 grid min-w-0 gap-2 text-sm font-medium text-slate-700">
+                Access Location
+                <textarea
+                  rows="2"
+                  maxlength="300"
+                  [disabled]="!canEditAccess()"
+                  [class]="inputCls + ' min-h-20 py-2.5'"
+                  [ngModel]="accessLocation()"
+                  (ngModelChange)="accessLocation.set($event)"
+                  placeholder="Enter access location details (e.g. Left forearm radiocephalic AVF)..."
+                ></textarea>
+              </label>
               <div class="mt-4 flex flex-wrap gap-2">
                 @if (canEditAccess()) {
-                  <button type="button" [class]="btnCls" (click)="save({ access: access() }, 'Vascular access updated.')">
+                  <button
+                    type="button"
+                    [class]="btnCls"
+                    (click)="save({ access: access(), accessLocation: accessLocation().trim() }, 'Vascular access updated.')"
+                  >
                     Update Access
                   </button>
                 }
@@ -1145,6 +1161,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
   readonly prescriptionNote = signal('');
   readonly orderIds = signal<Record<string, string>>({});
   readonly access = signal('AV Fistula');
+  readonly accessLocation = signal('');
   readonly vitals = signal<{ bp: string; pulse: string; spo2: string; dry: string; arrival: string; temperature?: string; rr?: string }>({
     bp: '',
     pulse: '',
@@ -1294,6 +1311,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
     this.medicationError.set('');
     this.orderIds.set(Object.fromEntries(Object.entries(p.uploads).map(([t, r]) => [t, r.orderId || ''])));
     this.access.set(p.access || 'AV Fistula');
+    this.accessLocation.set(p.accessLocation || '');
     this.vitals.set(
       p.vitals ? { temperature: '', rr: '', ...p.vitals } : { bp: '', pulse: '', spo2: '', dry: '', arrival: '', temperature: '', rr: '' }
     );
@@ -1320,6 +1338,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
       { label: 'Doctor name', value: p.doctor || 'Not assigned' },
       { label: 'Blood group', value: p.blood },
       { label: 'Access type', value: p.access },
+      { label: 'Access location', value: p.accessLocation || 'Not recorded' },
       { label: 'Clearance', value: machinePoolName(p.pool) || 'Awaiting Doctor clearance' },
       { label: 'Diagnosis', value: p.diagnosis || 'Awaiting Doctor diagnosis' },
       { label: 'Complications', value: p.complication || (p.criticalAlertUpdatedAt ? 'No complications' : 'Not assessed') },
@@ -1511,6 +1530,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
         {
           vitals: { ...this.vitals() },
           access: this.access(),
+          accessLocation: this.accessLocation().trim(),
           vitalsSource: source,
           vitalsRecordedAt: new Date().toISOString(),
         },
@@ -1520,8 +1540,12 @@ export class ClinicalPatientDetailComponent implements OnInit {
   }
 
   saveNurseForm(nurseForm: NurseFormData): void {
+    const trimmedLocation = nurseForm.accessLocation?.trim();
     this.save(
-      { nurseForm },
+      {
+        nurseForm,
+        ...(trimmedLocation ? { accessLocation: trimmedLocation } : {}),
+      },
       nurseForm.status === 'submitted' ? 'Nursing clinical form submitted.' : 'Nursing clinical form saved.'
     );
   }
