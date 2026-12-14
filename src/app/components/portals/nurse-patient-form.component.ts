@@ -366,8 +366,8 @@ function buildInitialForm(patient: ClinicalRecord, prevTypeAuto: 'Maintenance' |
               [ngModel]="activeSection()"
               (ngModelChange)="onSectionSelect($event)"
             >
-              @for (sec of sections; track sec.id; let idx = $index) {
-                <option [value]="sec.id" [disabled]="!isFrozen() && idx > maxUnlockedStep()">
+              @for (sec of sections; track sec.id) {
+                <option [value]="sec.id">
                   {{ sec.num }}. {{ sec.title }}
                 </option>
               }
@@ -2092,13 +2092,6 @@ export class NursePatientFormComponent {
   onSectionSelect(nextId: SectionId): void {
     const targetIdx = this.sections.findIndex(s => s.id === nextId);
     if (targetIdx < 0) return;
-    if (!this.isFrozen() && targetIdx > this.maxUnlockedStep()) {
-      this.validationTriggered.set(true);
-      this.statusError.set(true);
-      this.statusMessage.set('Please complete all required fields on the current step before proceeding.');
-      focusFirstInvalidField(this.hostRef.nativeElement);
-      return;
-    }
     this.validationTriggered.set(false);
     this.statusError.set(false);
     this.statusMessage.set('');

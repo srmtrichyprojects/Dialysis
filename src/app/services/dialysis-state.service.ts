@@ -40,6 +40,7 @@ import {
   TECHNICIAN_SLOTS,
   VERIFICATION_SEEDS,
   WeeklyCleaningConfig,
+  WeeklyCleaningPhoto,
   WeeklyCleaningRun,
   WeeklyCleaningState,
   addMaintenanceCycleToIso,
@@ -1204,10 +1205,14 @@ export class DialysisStateService {
   ): ClinicalRecord {
     const existing = this.clinicalRecords().find(p => p.id === patient.id) || patient;
     const now = new Date().toISOString();
-    const role = this.role() || 'Staff';
+    const currentRole = this.role();
+    if (!currentRole || ['Quality', 'Admin', 'Patient'].includes(currentRole)) {
+      return existing;
+    }
+    const role = currentRole || 'Staff';
     const actor = this.actorDisplay(role as Role);
 
-    let nextDoctorForm = patch.doctorForm;
+    let nextDoctorForm = currentRole === 'Doctor' ? patch.doctorForm : undefined;
     if (nextDoctorForm) {
       const existingLisRows = (existing.doctorForm?.hcvChronology || []).filter(r => r.source === 'LIS');
       const lisSnapshot = this.fetchHisLisByUhid(nextDoctorForm.uhidFetched || existing.uhid || existing.id, existing);
@@ -1223,7 +1228,9 @@ export class DialysisStateService {
       };
     }
 
-    let nextTechForm = patch.technicianForm;
+    let nextTechForm = currentRole === 'Technician' || (currentRole === 'Nurse' && sectionTitle.includes('E1'))
+      ? patch.technicianForm
+      : undefined;
     if (nextTechForm) {
       const autoSnapshot = this.fetchTechnicianAutoData(nextTechForm.uhidFetched || existing.uhid || existing.id, existing);
       nextTechForm = {
@@ -1706,7 +1713,11 @@ export class DialysisStateService {
     this.showToast(`Weekly Cleaning (WC) active: ${targetMachineIds.length} machine(s) blocked until all are verified.`);
   }
 
-  submitWeeklyCleaning(machineId: number, notes: string, photo?: string): boolean {
+  submitWeeklyCleaning(
+    machineId: number,
+    notes: string,
+    photos?: WeeklyCleaningPhoto[] | string
+  ): boolean {
     if (!['Technician', 'Quality'].includes(this.role() || '')) {
       this.showToast('Only Technician can submit machine weekly cleaning.');
       return false;
@@ -1717,7 +1728,17 @@ export class DialysisStateService {
       this.showToast('Machine is not part of an active Weekly Cleaning run.');
       return false;
     }
-    const actor = this.role() === 'Technician' ? 'Technician (TECH-001)' : 'Quality Team (QLT-001)';
+    const normalizedPhotos: WeeklyCleaningPhoto[] =
+      typeof photos === 'string'
+        ? photos
+          ? [{ label: 'Weekly Cleaning Photo', data: photos }]
+          : []
+        : (photos || []).filter(item => Boolean(item?.data));
+    if (this.role() === 'Technician' && !normalizedPhotos.length) {
+      this.showToast(`Please upload at least one cleaning photo for HD-${String(machineId).padStart(2, '0')}.`);
+      return false;
+    }
+    const actor = this.role() === 'Technician' ? this.actorDisplay('Technician') : this.actorDisplay('Quality');
     const cleanNotes = notes.trim() || `${wc.config.disinfectantCycle} (${wc.config.contactMinutes} min) completed.`;
     const nextRun: WeeklyCleaningRun = {
       ...run,
@@ -1726,16 +1747,22 @@ export class DialysisStateService {
         [machineId]: {
           machineId,
           submittedBy: actor,
-          submittedAt: new Date().toLocaleTimeString('en-GB'),
+          submittedAt: formatDateTimeDDMMYYYY(new Date(), true),
           cycle: wc.config.disinfectantCycle,
           notes: cleanNotes,
-          photo,
+          photo: normalizedPhotos[0]?.data,
+          photos: normalizedPhotos,
         },
       },
     };
     this.weeklyCleaning.update(curr => ({ ...curr, activeRun: nextRun }));
-    this.addLog('Weekly cleaning submitted', `HD-${String(machineId).padStart(2, '0')} · ${run.id}`);
-    this.showToast(`Weekly cleaning submitted for HD-${String(machineId).padStart(2, '0')}. Awaiting Quality verification.`);
+    this.addLog(
+      'Weekly cleaning submitted',
+      `HD-${String(machineId).padStart(2, '0')} · ${run.id} · ${normalizedPhotos.length} photo(s)`
+    );
+    this.showToast(
+      `Weekly cleaning submitted for HD-${String(machineId).padStart(2, '0')} (${normalizedPhotos.length} photo(s)). Forwarded to Quality.`
+    );
     return true;
   }
 
@@ -1755,8 +1782,8 @@ export class DialysisStateService {
       ...run.verifications,
       [machineId]: {
         machineId,
-        verifiedBy: 'Quality Inspector (QLT-001)',
-        verifiedAt: new Date().toLocaleTimeString('en-GB'),
+        verifiedBy: this.actorDisplay('Quality'),
+        verifiedAt: formatDateTimeDDMMYYYY(new Date(), true),
       },
     };
     const verifiedCount = run.targetMachineIds.filter(id => Boolean(updatedVerifications[id])).length;

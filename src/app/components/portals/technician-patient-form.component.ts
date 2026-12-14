@@ -222,7 +222,7 @@ function buildInitialTechnicianForm(
               (ngModelChange)="onSectionSelect($event)"
             >
               @for (sec of sections; track sec.id; let idx = $index) {
-                <option [value]="sec.id" [disabled]="!isFrozen() && idx > maxUnlockedStep()">
+                <option [value]="sec.id">
                   {{ sec.num }}. {{ sec.title }}
                 </option>
               }

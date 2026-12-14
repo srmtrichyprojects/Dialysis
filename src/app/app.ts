@@ -44,6 +44,7 @@ import {
   MachineAccessRequestsComponent,
   TechnicianCleaningComponent,
   TechnicianMyMachineComponent,
+  TechnicianPatientQueueComponent,
 } from './components/portals/technician-portal.component';
 import {
   AddMachineComponent,
@@ -88,6 +89,7 @@ import {
     CleaningVerificationViewComponent,
     MachineAccessRequestsComponent,
     TechnicianMyMachineComponent,
+    TechnicianPatientQueueComponent,
     TechnicianCleaningComponent,
     OverviewChartsComponent,
     MachineFloorComponent,
@@ -390,6 +392,9 @@ import {
             }
 
             <!-- TECHNICIAN PORTAL -->
+            @if (state.role() === 'Technician' && state.view() === 'Patient queue') {
+              <app-technician-patient-queue />
+            }
             @if (state.role() === 'Technician' && state.view() === 'Dialysis queue') {
               <app-technician-my-machine />
             }

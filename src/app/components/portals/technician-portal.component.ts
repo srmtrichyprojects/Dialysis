@@ -15,11 +15,17 @@ import {
   PhotoRecord,
   TECHNICIAN_SLOTS,
   TONES,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
+  WeeklyCleaningPhoto,
   calendarAvailabilityTone,
+  categoryForPool,
   formatDateDDMMYYYY,
   formatDateTimeDDMMYYYY,
   localDateKey,
   machinePoolName,
+  pendingTechnicianFormSections,
   validDemographics,
   validVitals,
 } from '../../models/dialysis.models';
@@ -29,6 +35,7 @@ import { MonthYearSelectorsComponent } from '../shared/clean-scheduling-calendar
 import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
 import { PhotoProofComponent, UploadControlComponent } from '../shared/photo-proof.component';
+import { ClinicalPatientDetailComponent } from './clinical-patient-detail.component';
 
 @Component({
   selector: 'app-machine-access-requests',
@@ -446,57 +453,248 @@ export class TechnicianMyMachineComponent {
         </article>
       </section>
     } @else {
-      <div class="mx-auto max-w-3xl space-y-5">
-        @if (state.weeklyCleaning().activeRun; as wcRun) {
-          <section [class]="panelCls + ' overflow-hidden'">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-              <div>
-                <h2 class="text-base font-semibold text-slate-900">
-                  Weekly Cleaning · {{ wcRun.targetMachineIds.length }} machine(s)
-                </h2>
-                <p class="mt-0.5 text-xs text-slate-600">
-                  {{ wcRun.id }} · {{ state.weeklyCleaning().config.disinfectantCycle }}
-                </p>
+      <div class="mx-auto max-w-4xl space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold text-slate-900">Cleaning Submission</h2>
+          </div>
+          <div role="tablist" aria-label="Cleaning type" [class]="toggleGroupCls">
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="cleaningTab() === 'Post-Session'"
+              (click)="cleaningTab.set('Post-Session')"
+              [class]="cleaningTab() === 'Post-Session' ? toggleActiveCls : toggleIdleCls"
+            >
+              Post-Session Cleaning
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="cleaningTab() === 'Weekly'"
+              (click)="cleaningTab.set('Weekly')"
+              [class]="cleaningTab() === 'Weekly' ? toggleActiveCls : toggleIdleCls"
+            >
+              <span>Weekly Cleaning (WC)</span>
+              @if (state.weeklyCleaning().activeRun; as wcRun) {
+                <span
+                  [class]="
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ' +
+                    (cleaningTab() === 'Weekly' ? 'bg-[#f7edf0] text-[#6B1D2F]' : 'bg-slate-200/80 text-slate-600')
+                  "
+                >
+                  {{ wcPendingCount(wcRun) }}
+                </span>
+              }
+            </button>
+          </div>
+        </div>
+
+        @if (cleaningTab() === 'Weekly') {
+          @if (state.weeklyCleaning().activeRun; as wcRun) {
+            <section [class]="panelCls + ' overflow-hidden'">
+              <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#fcf9fb] px-5 py-4">
+                <div>
+                  <h3 class="text-base font-semibold text-slate-900">Weekly Cleaning (WC) Lock Queue</h3>
+                  <p class="mt-0.5 text-xs text-slate-600">
+                    Run <span class="font-mono font-semibold text-slate-800">{{ wcRun.id }}</span> · {{ state.weeklyCleaning().config.disinfectantCycle }}
+                  </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  <span class="rounded-full border border-slate-200 bg-white px-3 py-1 font-semibold text-slate-700">
+                    Submitted: {{ wcSubmittedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}
+                  </span>
+                  <span class="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 font-semibold text-emerald-800">
+                    Verified: {{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}
+                  </span>
+                </div>
               </div>
-              <button type="button" [class]="btnCls + ' h-9! px-3.5! text-xs!'" (click)="submitAllRemainingWc(wcRun.targetMachineIds)">
-                Submit All Pending
-              </button>
-            </div>
-            <div class="max-h-60 divide-y divide-slate-100 overflow-y-auto">
-              @for (id of wcRun.targetMachineIds; track id) {
-                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
-                  <div class="flex items-center gap-3">
-                    <span class="font-semibold text-slate-900">HD-{{ padWc(id) }}</span>
-                    <span class="text-slate-500">
-                      @if (wcRun.verifications[id]) {
-                        Quality verified
-                      } @else if (wcRun.submissions[id]) {
-                        Submitted · Awaiting Quality
-                      } @else {
-                        Pending submission
-                      }
-                    </span>
+
+              <div class="max-h-72 overflow-x-auto overflow-y-auto border-b border-slate-200">
+                <table class="w-full text-left text-sm">
+                  <thead class="sticky top-0 border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th scope="col" class="px-5 py-2.5">Machine</th>
+                      <th scope="col" class="px-4 py-2.5">Bay &amp; Pool</th>
+                      <th scope="col" class="px-4 py-2.5">WC Status</th>
+                      <th scope="col" class="px-4 py-2.5">Photos</th>
+                      <th scope="col" class="px-5 py-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    @for (id of wcRun.targetMachineIds; track id) {
+                      <tr [class]="'transition-colors ' + (activeWcMachineId() === id ? 'bg-[#fcf5f7]' : 'hover:bg-slate-50')">
+                        <td class="whitespace-nowrap px-5 py-3 font-semibold text-slate-900">HD-{{ padWc(id) }}-6TRV</td>
+                        <td class="whitespace-nowrap px-4 py-3 text-slate-600">
+                          Bay {{ wcMachineBay(id) }} · {{ wcMachinePool(id) }}
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3">
+                          @if (wcRun.verifications[id]) {
+                            <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                              Quality Verified
+                            </span>
+                          } @else if (wcRun.submissions[id]) {
+                            <span class="inline-flex rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800">
+                              Submitted · Awaiting Quality
+                            </span>
+                          } @else {
+                            <span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                              Locked · Upload Pending
+                            </span>
+                          }
+                        </td>
+                        <td class="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                          {{ wcSubmissionPhotoCount(id) }} uploaded
+                        </td>
+                        <td class="whitespace-nowrap px-5 py-3 text-right">
+                          <button
+                            type="button"
+                            (click)="selectedWcMachineId.set(id)"
+                            [class]="
+                              activeWcMachineId() === id
+                                ? 'rounded-lg bg-[#6B1D2F] px-3 py-1.5 text-xs font-semibold text-white'
+                                : 'cursor-pointer rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-[#6B1D2F] hover:text-[#6B1D2F]'
+                            "
+                          >
+                            {{ wcRun.submissions[id] ? 'View Submission' : activeWcMachineId() === id ? 'Selected' : 'Upload Images' }}
+                          </button>
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+
+              @if (activeWcMachineId(); as selId) {
+                <div class="space-y-4 p-5">
+                  <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 class="text-base font-semibold text-slate-900">
+                        HD-{{ padWc(selId) }}-6TRV · Weekly Cleaning Evidence
+                      </h4>
+                      <p class="text-xs text-slate-600">
+                        Bay {{ wcMachineBay(selId) }} · {{ wcMachinePool(selId) }}
+                      </p>
+                    </div>
                   </div>
-                  @if (!wcRun.submissions[id]) {
+
+                  @if (wcRun.submissions[selId]; as existingSub) {
+                    <div class="space-y-4 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+                      <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                        <span>Submitted by <strong>{{ existingSub.submittedBy }}</strong> · {{ existingSub.submittedAt }}</span>
+                        <span
+                          [class]="
+                            'rounded-full px-2.5 py-0.5 font-semibold ' +
+                            (wcRun.verifications[selId] ? 'bg-emerald-100 text-emerald-800' : 'bg-blue-100 text-blue-800')
+                          "
+                        >
+                          {{ wcRun.verifications[selId] ? 'Verified by Quality' : 'Forwarded to Quality Verification' }}
+                        </span>
+                      </div>
+                      <p class="text-sm text-slate-700">{{ existingSub.notes }}</p>
+                      @if (wcSubmissionPhotos(existingSub).length) {
+                        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                          @for (img of wcSubmissionPhotos(existingSub); track $index) {
+                            <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                              <div class="h-40 bg-slate-100 [&_img]:h-40 [&_img]:w-full [&_img]:object-cover">
+                                <app-photo-proof [source]="img.data" />
+                              </div>
+                              <p class="px-3 py-2 text-xs font-semibold text-slate-700">{{ img.label }}</p>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  } @else {
+                    <div class="grid gap-4 md:grid-cols-3">
+                      <div class="space-y-2">
+                        <app-upload-control
+                          label="External Deep-Clean *"
+                          [cameraMode]="false"
+                          (fileUploaded)="addWcPhoto(selId, 'External Deep-Clean', $event.data)"
+                        />
+                      </div>
+                      <div class="space-y-2">
+                        <app-upload-control
+                          label="Internal Disinfection Cycle"
+                          [cameraMode]="false"
+                          (fileUploaded)="addWcPhoto(selId, 'Internal Disinfection Cycle', $event.data)"
+                        />
+                      </div>
+                      <div class="space-y-2">
+                        <app-upload-control
+                          label="RO Loop & Station Clean"
+                          [cameraMode]="false"
+                          (fileUploaded)="addWcPhoto(selId, 'RO Loop & Station', $event.data)"
+                        />
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+                      <span class="text-xs font-medium text-slate-600">Or capture directly with device camera:</span>
+                      <div class="w-44">
+                        <app-upload-control
+                          label="Camera Photo"
+                          [cameraMode]="true"
+                          (fileUploaded)="addWcPhoto(selId, 'Live Camera Capture', $event.data)"
+                        />
+                      </div>
+                    </div>
+
+                    @if (wcDraftForMachine(selId).length) {
+                      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                        @for (img of wcDraftForMachine(selId); track $index) {
+                          <div class="relative overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
+                            <div class="h-36 bg-slate-100 [&_img]:h-36 [&_img]:w-full [&_img]:object-cover">
+                              <app-photo-proof [source]="img.data" />
+                            </div>
+                            <div class="flex items-center justify-between gap-2 px-3 py-2">
+                              <span class="truncate text-xs font-semibold text-slate-700">{{ img.label }}</span>
+                              <button
+                                type="button"
+                                (click)="removeWcPhoto(selId, $index)"
+                                class="cursor-pointer text-xs font-semibold text-rose-700 hover:underline"
+                              >
+                                Remove
+                              </button>
+                            </div>
+                          </div>
+                        }
+                      </div>
+                    }
+
+                    <label class="grid gap-1.5 text-xs font-semibold text-slate-700">
+                      Cleaning Notes (optional)
+                      <input
+                        type="text"
+                        [class]="inputCls"
+                        [ngModel]="wcNotesInput(selId)"
+                        (ngModelChange)="setWcNotesInput(selId, $event)"
+                        [placeholder]="wcNotes()"
+                      />
+                    </label>
+
                     <button
                       type="button"
-                      (click)="state.submitWeeklyCleaning(id, wcNotes())"
-                      class="cursor-pointer rounded-lg bg-[#6B1D2F] px-3 py-1.5 font-semibold text-white transition hover:bg-[#521422]"
+                      [disabled]="!wcDraftForMachine(selId).length"
+                      (click)="submitWcMachine(selId)"
+                      [class]="(wcDraftForMachine(selId).length ? primaryCls : btnCls) + ' w-full'"
                     >
-                      Submit
+                      Submit Weekly Cleaning Images to Quality ({{ wcDraftForMachine(selId).length }} photo(s))
+                      <app-icon name="arrow" className="h-4 w-4" />
                     </button>
-                  } @else {
-                    <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
-                      {{ wcRun.verifications[id] ? 'Verified' : 'Submitted' }}
-                    </span>
                   }
                 </div>
               }
-            </div>
-          </section>
-        }
-
-        <form [class]="panelCls + ' space-y-5 p-5'" (ngSubmit)="submit()">
+            </section>
+          } @else {
+            <section [class]="panelCls + ' p-6'">
+              <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                No machines are currently locked for Weekly Cleaning (WC).
+              </p>
+            </section>
+          }
+        } @else {
+          <form [class]="panelCls + ' space-y-5 p-5'" (ngSubmit)="submit()">
         <div>
           <h2 class="text-lg font-semibold">Post-session cleaning submission</h2>
           <p class="mt-2 text-sm text-slate-600">HD-04 @ Bay FS2 · Gate D safety interlock</p>
@@ -626,6 +824,7 @@ export class TechnicianMyMachineComponent {
           <app-icon name="arrow" className="h-4 w-4" />
         </button>
       </form>
+        }
       </div>
     }
   `,
@@ -636,6 +835,14 @@ export class TechnicianCleaningComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
+
+  readonly cleaningTab = signal<'Post-Session' | 'Weekly'>('Post-Session');
+  readonly selectedWcMachineId = signal<number | null>(null);
+  readonly wcDraftPhotos = signal<Record<number, WeeklyCleaningPhoto[]>>({});
+  readonly wcDraftNotes = signal<Record<number, string>>({});
 
   readonly externalItems = ['Machine exterior and touch surfaces wiped', 'Bloodlines disposed and station dried'];
   readonly environmentItems = ['Couch and rails', 'Clean the floor and patient zone', 'Ensure all required surfaces have been disinfected.'];
@@ -724,18 +931,93 @@ export class TechnicianCleaningComponent {
     return String(n).padStart(2, '0');
   }
 
-  submitAllRemainingWc(targetIds: number[]): void {
+  activeWcMachineId(): number | null {
     const run = this.state.weeklyCleaning().activeRun;
-    if (!run?.active) return;
-    const notes = this.wcNotes();
-    let count = 0;
-    for (const id of targetIds) {
-      if (!run.submissions[id]) {
-        if (this.state.submitWeeklyCleaning(id, notes)) count++;
-      }
-    }
-    if (count > 0) {
-      this.state.showToast(`Submitted weekly cleaning for ${count} machine(s). Awaiting Quality verification.`);
+    if (!run?.active || !run.targetMachineIds.length) return null;
+    const explicit = this.selectedWcMachineId();
+    if (explicit && run.targetMachineIds.includes(explicit)) return explicit;
+    return run.targetMachineIds.find(id => !run.submissions[id]) ?? run.targetMachineIds[0];
+  }
+
+  wcPendingCount(run: { targetMachineIds: number[]; submissions: Record<number, unknown> }): number {
+    return run.targetMachineIds.filter(id => !run.submissions[id]).length;
+  }
+
+  wcSubmittedCount(run: { submissions: Record<number, unknown> }): number {
+    return Object.keys(run.submissions || {}).length;
+  }
+
+  wcVerifiedCount(run: { verifications: Record<number, unknown> }): number {
+    return Object.keys(run.verifications || {}).length;
+  }
+
+  wcMachineBay(id: number): string {
+    return this.state.machines().find(m => m.id === id)?.bay || 'FS2';
+  }
+
+  wcMachinePool(id: number): string {
+    const m = this.state.machines().find(item => item.id === id);
+    return m ? categoryForPool(m.pool).short : 'Dialysis';
+  }
+
+  wcSubmissionPhotos(sub?: { photo?: string; photos?: WeeklyCleaningPhoto[] }): WeeklyCleaningPhoto[] {
+    if (!sub) return [];
+    if (sub.photos?.length) return sub.photos;
+    return sub.photo ? [{ label: 'Weekly Cleaning Photo', data: sub.photo }] : [];
+  }
+
+  wcSubmissionPhotoCount(id: number): number {
+    const sub = this.state.weeklyCleaning().activeRun?.submissions[id];
+    if (sub) return this.wcSubmissionPhotos(sub).length;
+    return this.wcDraftForMachine(id).length;
+  }
+
+  wcDraftForMachine(id: number): WeeklyCleaningPhoto[] {
+    return this.wcDraftPhotos()[id] || [];
+  }
+
+  addWcPhoto(machineId: number, label: string, data: string): void {
+    if (!data) return;
+    this.wcDraftPhotos.update(curr => ({
+      ...curr,
+      [machineId]: [...(curr[machineId] || []), { label, data }],
+    }));
+  }
+
+  removeWcPhoto(machineId: number, idx: number): void {
+    this.wcDraftPhotos.update(curr => ({
+      ...curr,
+      [machineId]: (curr[machineId] || []).filter((_, i) => i !== idx),
+    }));
+  }
+
+  wcNotesInput(machineId: number): string {
+    return this.wcDraftNotes()[machineId] || '';
+  }
+
+  setWcNotesInput(machineId: number, val: string): void {
+    this.wcDraftNotes.update(curr => ({ ...curr, [machineId]: val }));
+  }
+
+  submitWcMachine(machineId: number): void {
+    const photos = this.wcDraftForMachine(machineId);
+    if (!photos.length) return;
+    const notes = this.wcNotesInput(machineId) || this.wcNotes();
+    if (!this.state.submitWeeklyCleaning(machineId, notes, photos)) return;
+    this.wcDraftPhotos.update(curr => {
+      const next = { ...curr };
+      delete next[machineId];
+      return next;
+    });
+    this.wcDraftNotes.update(curr => {
+      const next = { ...curr };
+      delete next[machineId];
+      return next;
+    });
+    const run = this.state.weeklyCleaning().activeRun;
+    const nextPending = run?.targetMachineIds.find(id => id !== machineId && !run.submissions[id]) ?? null;
+    if (nextPending) {
+      this.selectedWcMachineId.set(nextPending);
     }
   }
 }
@@ -978,5 +1260,185 @@ export class MachineScheduleComponent {
       ['Treatment duration', '4 hours'],
       ['Nephrologist', 'Dr. Meera Raman'],
     ];
+  }
+}
+
+@Component({
+  selector: 'app-technician-patient-queue',
+  standalone: true,
+  imports: [FormsModule, IconComponent, ClinicalStatusComponent, ClinicalPatientDetailComponent],
+  template: `
+    @if (selectedPatient(); as pat) {
+      <app-clinical-patient-detail
+        [patient]="pat"
+        role="Technician"
+        [machines]="state.machines()"
+        [bookings]="state.bookings()"
+        (updateRecord)="state.updateClinical($event)"
+        (reserve)="state.reserveSlot($event.record, $event.booking)"
+        (back)="selectedId.set('')"
+      />
+    } @else {
+      <div class="space-y-4">
+        <div aria-label="Technician pending form summaries" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          @for (tile of kpiTiles(); track tile.key) {
+            <button
+              type="button"
+              [attr.aria-pressed]="sectionFilter() === tile.key"
+              (click)="toggleSectionFilter(tile.key)"
+              [class]="
+                panelCls +
+                ' flex min-h-28 cursor-pointer flex-col justify-between gap-3 p-4 text-left transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] ' +
+                (sectionFilter() === tile.key ? 'border-[#6B1D2F] bg-[#fcf6f8] ring-1 ring-[#6B1D2F]' : 'hover:border-[#d7bcc6]')
+              "
+            >
+              <span class="flex items-center justify-between gap-2">
+                <span class="text-sm font-medium text-slate-600">{{ tile.label }}</span>
+                <span [class]="'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 ' + tile.tone">
+                  <app-icon [name]="tile.icon" className="h-4 w-4" />
+                </span>
+              </span>
+              <span class="text-2xl font-semibold text-slate-900">{{ tile.count }}</span>
+            </button>
+          }
+        </div>
+
+        <section [class]="panelCls + ' overflow-hidden'">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 p-4">
+            <div class="flex flex-wrap items-center gap-3">
+              <h2 class="font-semibold text-slate-900">Technician Patient Form Queue</h2>
+              <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
+                {{ visible().length }} {{ visible().length === 1 ? 'patient' : 'patients' }}
+              </span>
+            </div>
+            <input
+              aria-label="Search technician patient queue"
+              placeholder="Search patient, UHID, or machine..."
+              [class]="inputCls + ' md:w-72'"
+              [ngModel]="query()"
+              (ngModelChange)="query.set($event)"
+            />
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full min-w-[760px] border-separate border-spacing-0 text-left text-sm [&_thead]:bg-[#f8f5f7] [&_th]:border-b [&_th]:border-[#e9e3e7] [&_th]:px-4 [&_th]:py-3.5 [&_th]:text-xs [&_th]:font-semibold [&_th]:uppercase [&_th]:tracking-wide [&_th]:text-slate-600 [&_td]:border-b [&_td]:border-slate-100 [&_td]:px-4 [&_td]:py-3.5">
+              <caption class="sr-only">Patients whose technician clinical form sections are incomplete</caption>
+              <thead>
+                <tr>
+                  <th scope="col">UHID / Patient</th>
+                  <th scope="col">Doctor / Assigned Machine</th>
+                  <th scope="col">Session Status</th>
+                  <th scope="col">Pending Tech Sections</th>
+                  <th scope="col" class="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (p of visible(); track p.id) {
+                  <tr class="transition-colors hover:bg-[#faf4f6]">
+                    <td>
+                      <button
+                        type="button"
+                        (click)="selectedId.set(p.id)"
+                        class="cursor-pointer text-left text-[#6B1D2F] underline decoration-[#b88a96] underline-offset-4 hover:decoration-[#6B1D2F]"
+                      >
+                        <div class="font-mono text-xs font-semibold">{{ p.uhid || p.id }}</div>
+                        <div class="font-semibold">{{ p.name }}</div>
+                      </button>
+                      <div class="mt-0.5 text-xs text-slate-500">{{ p.age ? p.age + 'y · ' + p.sex : p.phone }}</div>
+                    </td>
+                    <td>
+                      <div class="font-medium text-slate-800">{{ p.doctor || 'Assigned Consultant' }}</div>
+                      <div class="mt-0.5 text-xs text-slate-500">{{ machineSummary(p) }}</div>
+                    </td>
+                    <td>
+                      <app-clinical-status [status]="p.status" />
+                    </td>
+                    <td>
+                      <div class="flex flex-wrap gap-1.5">
+                        @for (sec of pendingSections(p); track sec) {
+                          <span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
+                            {{ sec }}
+                          </span>
+                        }
+                      </div>
+                    </td>
+                    <td class="whitespace-nowrap text-right">
+                      <button
+                        type="button"
+                        (click)="selectedId.set(p.id)"
+                        class="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422]"
+                      >
+                        Fill Form
+                        <app-icon name="arrow" className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+
+          @if (!visible().length) {
+            <p class="p-8 text-center text-sm text-slate-600">
+              {{ pendingRecords().length ? 'No pending patients match the selected filter.' : 'All active patient technician form sections are filled.' }}
+            </p>
+          }
+          <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
+            Showing {{ visible().length }} of {{ pendingRecords().length }} patients with unfilled technician sections
+          </p>
+        </section>
+      </div>
+    }
+  `,
+})
+export class TechnicianPatientQueueComponent {
+  readonly state = inject(DialysisStateService);
+  readonly query = signal('');
+  readonly sectionFilter = signal<'All' | 'Treatment & Equipment' | 'Pre-Use Verification' | 'Intradialytic Observations'>('All');
+  readonly selectedId = signal('');
+
+  readonly panelCls = PANEL_CLS;
+  readonly inputCls = INPUT_CLS;
+
+  readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));
+
+  readonly pendingRecords = computed(() =>
+    this.state.clinicalRecords().filter(p => p.status !== 'Completed' && pendingTechnicianFormSections(p).length > 0)
+  );
+
+  readonly kpiTiles = computed(() => {
+    const records = this.pendingRecords();
+    const countSec = (sec: string) => records.filter(p => pendingTechnicianFormSections(p).includes(sec)).length;
+    return [
+      { key: 'All' as const, label: 'All Pending Patients', count: records.length, icon: 'users', tone: 'text-[#6B1D2F]' },
+      { key: 'Treatment & Equipment' as const, label: 'Equipment Pending', count: countSec('Treatment & Equipment'), icon: 'machine', tone: 'text-blue-700' },
+      { key: 'Pre-Use Verification' as const, label: 'Pre-Use Verification', count: countSec('Pre-Use Verification'), icon: 'shield', tone: 'text-amber-700' },
+      { key: 'Intradialytic Observations' as const, label: 'Intradialytic Pending', count: countSec('Intradialytic Observations'), icon: 'heart', tone: 'text-rose-700' },
+    ];
+  });
+
+  readonly visible = computed(() => {
+    const sec = this.sectionFilter();
+    const q = this.query().trim().toLowerCase();
+    return this.pendingRecords().filter(p => {
+      if (sec !== 'All' && !pendingTechnicianFormSections(p).includes(sec)) return false;
+      if (!q) return true;
+      return `${p.name} ${p.id} ${p.uhid || ''} ${this.machineSummary(p)}`.toLowerCase().includes(q);
+    });
+  });
+
+  pendingSections(p: ClinicalRecord): string[] {
+    return pendingTechnicianFormSections(p);
+  }
+
+  machineSummary(p: ClinicalRecord): string {
+    if (p.assignedMachineId) {
+      return `HD-${String(p.assignedMachineId).padStart(2, '0')} · ${p.assignedShift || p.pool || 'Scheduled'}`;
+    }
+    return p.schedule || p.sessionId || 'Allocation pending';
+  }
+
+  toggleSectionFilter(key: 'All' | 'Treatment & Equipment' | 'Pre-Use Verification' | 'Intradialytic Observations'): void {
+    this.sectionFilter.update(curr => (curr === key && key !== 'All' ? 'All' : key));
   }
 }

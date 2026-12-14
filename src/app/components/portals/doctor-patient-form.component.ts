@@ -209,8 +209,8 @@ function buildInitialDoctorForm(
               [ngModel]="activeSection()"
               (ngModelChange)="onSectionSelect($event)"
             >
-              @for (sec of sections; track sec.id; let idx = $index) {
-                <option [value]="sec.id" [disabled]="!isFrozen() && idx > maxUnlockedStep()">
+              @for (sec of sections; track sec.id) {
+                <option [value]="sec.id">
                   {{ sec.num }}. {{ sec.title }}
                 </option>
               }
@@ -1405,7 +1405,6 @@ export class DoctorPatientFormComponent {
   onSectionSelect(id: DoctorSectionId): void {
     const idx = this.sections.findIndex(s => s.id === id);
     if (idx < 0) return;
-    if (!this.isFrozen() && idx > this.maxUnlockedStep()) return;
     this.activeSection.set(id);
     this.statusMessage.set('');
     this.statusError.set(false);

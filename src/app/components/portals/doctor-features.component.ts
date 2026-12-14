@@ -16,6 +16,7 @@ import {
   PatientTimelineSelection,
   TONES,
   VERIFICATION_SEEDS,
+  WeeklyCleaningPhoto,
   calendarAvailability,
   calendarAvailabilityTone,
   categoryForPool,
@@ -52,7 +53,9 @@ function demoCalendarBookings(month: Date, machines: Machine[]): Booking[] {
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { BadgeComponent } from '../shared/badge.component';
 import { MonthYearSelectorsComponent } from '../shared/clean-scheduling-calendar.component';
+import { DialogComponent } from '../shared/dialog.component';
 import { IconComponent } from '../shared/icon.component';
+import { PhotoProofComponent } from '../shared/photo-proof.component';
 
 export interface TimelineStage {
   title: string;
@@ -1028,7 +1031,7 @@ export class DoctorPatientsComponent {
 @Component({
   selector: 'app-cleaning-verification-view',
   standalone: true,
-  imports: [BadgeComponent, IconComponent],
+  imports: [BadgeComponent, IconComponent, DialogComponent, PhotoProofComponent],
   template: `
     @if (state.role() === 'Quality') {
       <section [class]="panelCls + ' overflow-hidden'">
@@ -1151,6 +1154,7 @@ export class DoctorPatientsComponent {
                     <th scope="col" class="px-5 py-3">Machine</th>
                     <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
                     <th scope="col" class="px-4 py-3">Technician Cleaning</th>
+                    <th scope="col" class="px-4 py-3">Submitted Images</th>
                     <th scope="col" class="px-4 py-3">Quality Verification</th>
                     <th scope="col" class="px-5 py-3 text-right">Action</th>
                   </tr>
@@ -1173,6 +1177,26 @@ export class DoctorPatientsComponent {
                         }
                       </td>
                       <td class="px-4 py-3.5">
+                        @if (wcRun.submissions[id]; as sub) {
+                          @if (wcPhotos(sub).length) {
+                            <button
+                              type="button"
+                              (click)="inspectWcId.set(id)"
+                              class="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition hover:border-[#6B1D2F] hover:text-[#6B1D2F]"
+                            >
+                              <span class="h-6 w-8 overflow-hidden rounded bg-slate-100 [&_img]:h-6 [&_img]:w-8 [&_img]:object-cover">
+                                <app-photo-proof [source]="wcPhotos(sub)[0].data" />
+                              </span>
+                              <span>{{ wcPhotos(sub).length }} {{ wcPhotos(sub).length === 1 ? 'photo' : 'photos' }}</span>
+                            </button>
+                          } @else {
+                            <span class="text-xs text-slate-400">No photos</span>
+                          }
+                        } @else {
+                          <span class="text-xs text-slate-400">—</span>
+                        }
+                      </td>
+                      <td class="px-4 py-3.5">
                         @if (wcRun.verifications[id]; as ver) {
                           <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
                             Verified · {{ ver.verifiedAt }}
@@ -1188,13 +1212,19 @@ export class DoctorPatientsComponent {
                           <button
                             type="button"
                             [disabled]="!wcRun.submissions[id]"
-                            (click)="state.verifyWeeklyCleaningMachine(id)"
+                            (click)="inspectWcId.set(id)"
                             class="inline-flex h-9 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
                           >
-                            Verify WC
+                            Inspect &amp; Approve
                           </button>
                         } @else {
-                          <span class="text-xs font-semibold text-emerald-700">Verified</span>
+                          <button
+                            type="button"
+                            (click)="inspectWcId.set(id)"
+                            class="cursor-pointer text-xs font-semibold text-emerald-700 underline underline-offset-4"
+                          >
+                            Verified · View
+                          </button>
                         }
                       </td>
                     </tr>
@@ -1202,6 +1232,66 @@ export class DoctorPatientsComponent {
                 </tbody>
               </table>
             </div>
+
+            @if (inspectWcId(); as mid) {
+              @if (wcRun.submissions[mid]; as sub) {
+                <app-dialog
+                  [title]="'Weekly Cleaning Inspection · HD-' + pad(mid) + '-6TRV'"
+                  (close)="inspectWcId.set(null)"
+                >
+                  <div class="space-y-4">
+                    <div class="grid gap-3 rounded-xl border border-slate-200 bg-[#fcf9fb] p-4 text-xs sm:grid-cols-2">
+                      <div>
+                        <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted By</span>
+                        <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedBy }}</p>
+                      </div>
+                      <div>
+                        <span class="font-semibold uppercase tracking-wide text-slate-500">Submitted At</span>
+                        <p class="mt-0.5 font-semibold text-slate-900">{{ sub.submittedAt }}</p>
+                      </div>
+                      <div class="sm:col-span-2">
+                        <span class="font-semibold uppercase tracking-wide text-slate-500">Disinfection Cycle &amp; Notes</span>
+                        <p class="mt-0.5 text-sm text-slate-800">{{ sub.cycle }} · {{ sub.notes }}</p>
+                      </div>
+                    </div>
+
+                    @if (wcPhotos(sub).length) {
+                      <div class="grid gap-3 sm:grid-cols-2">
+                        @for (img of wcPhotos(sub); track $index) {
+                          <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                            <div class="h-48 bg-slate-100 [&_img]:h-48 [&_img]:w-full [&_img]:object-contain">
+                              <app-photo-proof [source]="img.data" />
+                            </div>
+                            <p class="border-t border-slate-100 px-3 py-2 text-xs font-semibold text-slate-700">
+                              {{ img.label }}
+                            </p>
+                          </div>
+                        }
+                      </div>
+                    } @else {
+                      <p class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                        No images attached to this submission.
+                      </p>
+                    }
+
+                    <div class="flex flex-wrap items-center justify-end gap-3 border-t border-slate-200 pt-3">
+                      <button type="button" [class]="btnCls" (click)="inspectWcId.set(null)">
+                        Close
+                      </button>
+                      @if (!wcRun.verifications[mid]) {
+                        <button
+                          type="button"
+                          (click)="approveInspectedWc(mid)"
+                          class="inline-flex h-10 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-4 text-sm font-semibold text-white transition hover:bg-[#521422]"
+                        >
+                          Approve &amp; Verify WC
+                        </button>
+                      }
+                    </div>
+                  </div>
+                </app-dialog>
+              }
+            }
           } @else {
             <div class="p-6">
               <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
@@ -1290,6 +1380,19 @@ export class CleaningVerificationViewComponent {
   readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
   readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly activeTab = signal<'Daily' | 'Weekly'>('Daily');
+  readonly inspectWcId = signal<number | null>(null);
+
+  wcPhotos(sub?: { photo?: string; photos?: WeeklyCleaningPhoto[] }): WeeklyCleaningPhoto[] {
+    if (!sub) return [];
+    if (sub.photos?.length) return sub.photos;
+    return sub.photo ? [{ label: 'Weekly Cleaning Photo', data: sub.photo }] : [];
+  }
+
+  approveInspectedWc(machineId: number): void {
+    if (this.state.verifyWeeklyCleaningMachine(machineId)) {
+      this.inspectWcId.set(null);
+    }
+  }
 
   pad(n: number): string {
     return String(n).padStart(2, '0');

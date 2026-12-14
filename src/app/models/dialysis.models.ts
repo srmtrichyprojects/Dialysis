@@ -744,6 +744,7 @@ export const NAVIGATION: Record<Role, [string, string][]> = {
   ],
   Technician: [
     ['Dashboard', 'calendar'],
+    ['Patient queue', 'grid'],
     ['Dialysis queue', 'machine'],
     ['Cleaning Submission', 'shield'],
     ['Queries', 'log'],
@@ -1446,6 +1447,23 @@ export function pendingClinicalFormsForRole(role: Role | null, patient?: Clinica
   return specs
     .filter(spec => patient?.[spec.key]?.status !== 'submitted')
     .map(spec => spec.title);
+}
+
+export function pendingTechnicianFormSections(patient: ClinicalRecord): string[] {
+  const tf = patient.technicianForm;
+  if (tf?.status === 'submitted') return [];
+  const missing: string[] = [];
+  if (!tf?.equipmentUpdatedAt && !tf?.equipmentUpdatedBy) {
+    missing.push('Treatment & Equipment');
+  }
+  const allPreUseChecked = Boolean(tf?.preUseChecks?.length && tf.preUseChecks.every(r => Boolean(r.result)));
+  if (!tf?.preUseUpdatedAt && !tf?.preUseUpdatedBy && !allPreUseChecked) {
+    missing.push('Pre-Use Verification');
+  }
+  if (isIntradialyticSectionOpen(patient) && !patient.nurseForm?.intradialyticUpdatedAt && !patient.nurseForm?.intradialyticUpdatedBy) {
+    missing.push('Intradialytic Observations');
+  }
+  return missing;
 }
 
 export const CLINICAL_SHIFTS = [
@@ -2444,6 +2462,11 @@ export interface WeeklyCleaningConfig {
   notes: string;
 }
 
+export interface WeeklyCleaningPhoto {
+  label: string;
+  data: string;
+}
+
 export interface WeeklyCleaningSubmission {
   machineId: number;
   submittedBy: string;
@@ -2451,6 +2474,7 @@ export interface WeeklyCleaningSubmission {
   cycle: string;
   notes: string;
   photo?: string;
+  photos?: WeeklyCleaningPhoto[];
 }
 
 export interface WeeklyCleaningVerification {

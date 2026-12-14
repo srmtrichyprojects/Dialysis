@@ -75,20 +75,20 @@ interface WorkspaceSectionMeta {
 }
 
 const WORKSPACE_SECTIONS: WorkspaceSectionMeta[] = [
-  { id: 'cs_header', doc: 'casesheet', num: 1, shortTitle: 'Header & Care Team', title: 'Case Sheet Header & Enrolled Care Team', ownerLabel: 'Auto-fetched', roles: ['OPD', 'Nurse', 'Doctor', 'Technician'] },
-  { id: 'cs_a1a2', doc: 'casesheet', num: 2, shortTitle: 'A1–A2 · Enrollment & Baseline', title: 'A1–A2 · Identification, Enrollment & Baseline Profile', ownerLabel: 'OPD / Nurse / Doctor', roles: ['OPD', 'Nurse', 'Doctor'] },
-  { id: 'cs_a3a5', doc: 'casesheet', num: 3, shortTitle: 'A3–A5 · History & Vascular Access', title: 'A3–A5 · Dialysis History, Exposure, Vascular Access & Complications', ownerLabel: 'Doctor Only', roles: ['Doctor'] },
-  { id: 'cs_a6a8', doc: 'casesheet', num: 4, shortTitle: 'A6–A8 & D3 · Prescription & Viral Plan', title: 'A6–A8 & D3 · Standing Prescription, Modifications, HCV Chronology & Viral Control', ownerLabel: 'Doctor Only', roles: ['Doctor'] },
-  { id: 'cs_e1', doc: 'casesheet', num: 5, shortTitle: 'E1 · Care & Counselling', title: 'E1 · Patient Care, Attendance & Counselling', ownerLabel: 'Nurse / Doctor', roles: ['Nurse', 'Doctor'] },
-  { id: 'cs_e2', doc: 'casesheet', num: 6, shortTitle: 'E2 · Missed Dialysis Deviations', title: 'E2 · Missed Dialysis & Scheduled Treatment Deviations', ownerLabel: 'Doctor Only', roles: ['Doctor'] },
-  { id: 'cs_e3', doc: 'casesheet', num: 7, shortTitle: 'E3 · CAPA & Auto Sign-Off', title: 'E3 · CAPA Linkage & Medical / Infection-Control Sign-Off', ownerLabel: 'Nurse / Doctor + Auto Sign-Off', roles: ['Nurse', 'Doctor'] },
-  { id: 'daily_header', doc: 'daily', num: 1, shortTitle: 'Session Header & Team', title: 'B1 · Session Header, Start/Finish Times & Personnel Assigned', ownerLabel: 'Auto-fetched', roles: ['OPD', 'Nurse', 'Doctor', 'Technician'] },
-  { id: 'daily_pre', doc: 'daily', num: 2, shortTitle: 'Pre-Dialysis Assessment', title: 'B1 · Pre-Dialysis Nursing Assessment', ownerLabel: 'Nurse / Doctor', roles: ['Nurse', 'Doctor'] },
-  { id: 'daily_tech_equip', doc: 'daily', num: 3, shortTitle: 'Treatment & Equipment', title: 'B1 · Prescribed Treatment & Equipment by Technician', ownerLabel: 'Technician / Doctor', roles: ['Technician', 'Doctor'] },
-  { id: 'daily_preuse', doc: 'daily', num: 4, shortTitle: 'Pre-Use Verification', title: 'B1 · Technical & Infection-Control Pre-Use Verification', ownerLabel: 'Technician / Doctor', roles: ['Technician', 'Doctor'] },
-  { id: 'daily_intradialytic', doc: 'daily', num: 5, shortTitle: 'Intradialytic Form', title: 'B1 · Intradialytic Observations (Tech), Medications (Nurse) & Escalation (Nurse & Tech)', ownerLabel: 'Opens on Start Dialysis', roles: ['Nurse', 'Technician', 'Doctor'] },
-  { id: 'daily_post', doc: 'daily', num: 6, shortTitle: 'Post-Dialytic & Discharge', title: 'B1 · Post-Dialytic Assessment, Discharge Criteria & Auto Sign-Off', ownerLabel: 'Opens on Finish Dialysis', roles: ['Nurse', 'Doctor'] },
-  { id: 'daily_turnover', doc: 'daily', num: 7, shortTitle: 'Machine Turnover Record', title: 'B1 · Machine Turnover — Linked Technical Record', ownerLabel: 'Auto-fetched (Tech Cleaning)', roles: ['Technician', 'Doctor'] },
+  { id: 'cs_header', doc: 'casesheet', num: 1, shortTitle: 'Header & Care Team', title: 'Case Sheet Header & Enrolled Care Team', ownerLabel: 'Auto-fetched', roles: [] },
+  { id: 'cs_a1a2', doc: 'casesheet', num: 2, shortTitle: 'A1–A2 · Enrollment & Baseline', title: 'A1–A2 · Identification, Enrollment & Baseline Profile', ownerLabel: 'OPD / Nurse', roles: ['OPD', 'Nurse'] },
+  { id: 'cs_a3a5', doc: 'casesheet', num: 3, shortTitle: 'A3–A5 · History & Vascular Access', title: 'A3–A5 · Dialysis History, Exposure, Vascular Access & Complications', ownerLabel: 'Doctor', roles: ['Doctor'] },
+  { id: 'cs_a6a8', doc: 'casesheet', num: 4, shortTitle: 'A6–A8 & D3 · Prescription & Viral Plan', title: 'A6–A8 & D3 · Standing Prescription, Modifications, HCV Chronology & Viral Control', ownerLabel: 'Doctor', roles: ['Doctor'] },
+  { id: 'cs_e1', doc: 'casesheet', num: 5, shortTitle: 'E1 · Care & Counselling', title: 'E1 · Patient Care, Attendance & Counselling', ownerLabel: 'Nurse', roles: ['Nurse'] },
+  { id: 'cs_e2', doc: 'casesheet', num: 6, shortTitle: 'E2 · Missed Dialysis Deviations', title: 'E2 · Missed Dialysis & Scheduled Treatment Deviations', ownerLabel: 'Doctor', roles: ['Doctor'] },
+  { id: 'cs_e3', doc: 'casesheet', num: 7, shortTitle: 'E3 · CAPA & Auto Sign-Off', title: 'E3 · CAPA Linkage & Medical / Infection-Control Sign-Off', ownerLabel: 'Nurse', roles: ['Nurse'] },
+  { id: 'daily_header', doc: 'daily', num: 1, shortTitle: 'Session Header & Team', title: 'B1 · Session Header, Start/Finish Times & Personnel Assigned', ownerLabel: 'Auto-fetched', roles: [] },
+  { id: 'daily_pre', doc: 'daily', num: 2, shortTitle: 'Pre-Dialysis Assessment', title: 'B1 · Pre-Dialysis Nursing Assessment', ownerLabel: 'Nurse', roles: ['Nurse'] },
+  { id: 'daily_tech_equip', doc: 'daily', num: 3, shortTitle: 'Treatment & Equipment', title: 'B1 · Prescribed Treatment & Equipment by Technician', ownerLabel: 'Technician', roles: ['Technician'] },
+  { id: 'daily_preuse', doc: 'daily', num: 4, shortTitle: 'Pre-Use Verification', title: 'B1 · Technical & Infection-Control Pre-Use Verification', ownerLabel: 'Technician', roles: ['Technician'] },
+  { id: 'daily_intradialytic', doc: 'daily', num: 5, shortTitle: 'Intradialytic Form', title: 'B1 · Intradialytic Observations (Tech), Medications (Nurse) & Escalation (Nurse & Tech)', ownerLabel: 'Nurse & Technician', roles: ['Nurse', 'Technician'] },
+  { id: 'daily_post', doc: 'daily', num: 6, shortTitle: 'Post-Dialytic & Discharge', title: 'B1 · Post-Dialytic Assessment, Discharge Criteria & Auto Sign-Off', ownerLabel: 'Nurse', roles: ['Nurse'] },
+  { id: 'daily_turnover', doc: 'daily', num: 7, shortTitle: 'Machine Turnover Record', title: 'B1 · Machine Turnover — Linked Technical Record', ownerLabel: 'Auto-fetched (Technician Cleaning)', roles: [] },
 ];
 
 const DEFAULT_PRE_USE_CHECKS: Omit<TechnicianPreUseCheckRow, 'result' | 'timeException'>[] = [
@@ -302,13 +302,13 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
               (ngModelChange)="selectRoleFilter($event)"
             >
               @for (rf of roleFilters; track rf.key) {
-                <option [value]="rf.key">{{ rf.label }}</option>
+                <option [ngValue]="rf.key">{{ rf.label }}</option>
               }
             </select>
           </label>
 
           <!-- Custom Section Dropdown with Lock / Edit / Eye Icons -->
-          <div class="relative grid w-full sm:w-72 max-w-full min-w-0 gap-1.5" #sectionDropdownWrap>
+          <div class="relative grid w-full sm:w-80 max-w-full min-w-0 gap-1.5" #sectionDropdownWrap>
             <span class="text-xs font-semibold text-slate-700">Section</span>
             @if (currentMeta(); as activeMeta) {
               <button
@@ -317,14 +317,14 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                 [attr.aria-expanded]="sectionMenuOpen()"
                 aria-label="Select clinical form section"
                 (click)="toggleSectionMenu($event)"
-                class="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-slate-400 bg-white px-3 text-left text-xs font-medium text-slate-800 shadow-xs transition hover:border-[#c8aeb8] focus-visible:border-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]/20 cursor-pointer"
+                class="flex h-10 w-full min-w-0 items-center justify-between gap-2 rounded-xl border border-[#c9b9c0] bg-white px-3 text-left text-xs font-medium text-slate-800 shadow-xs transition hover:border-[#a98995] focus-visible:border-[#6B1D2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F]/20 cursor-pointer"
               >
                 <span class="min-w-0 truncate">{{ activeMeta.num }}. {{ activeMeta.shortTitle }}</span>
                 <span class="flex shrink-0 items-center gap-1.5">
                   <span
                     [title]="sectionAccessBadge(activeMeta.id)"
                     [attr.aria-label]="sectionAccessBadge(activeMeta.id)"
-                    [class]="'inline-flex items-center gap-1 text-[11px] font-semibold ' + sectionAccessTone(activeMeta.id)"
+                    [class]="'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ' + sectionAccessPillTone(activeMeta.id)"
                   >
                     <app-icon [name]="sectionAccessIcon(activeMeta.id)" className="h-3.5 w-3.5" />
                     @if (sectionAccessHint(activeMeta.id); as hint) {
@@ -555,7 +555,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <legend class="mb-0.5 text-xs font-semibold text-slate-700">Access side</legend>
                       <div class="flex h-11 gap-2">
                         @for (side of accessSides; track side) {
-                          <label [class]="'flex h-full flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-sm cursor-pointer ' + (nurseForm().accessSide === side ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : 'border-slate-200 bg-white')">
+                          <label [class]="'flex h-full flex-1 items-center justify-center gap-2 rounded-xl border px-3 text-sm ' + (editA3 ? 'cursor-pointer ' : 'cursor-not-allowed opacity-75 ') + (nurseForm().accessSide === side ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : 'border-slate-200 bg-white')">
                             <input type="radio" name="csAccessSide" [disabled]="!editA3" [checked]="nurseForm().accessSide === side" (change)="patchNurse('accessSide', side)" class="accent-[#6B1D2F]" />
                             {{ side }}
                           </label>
@@ -661,7 +661,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                       <legend class="mb-0.5 text-xs font-semibold text-slate-700">Assigned shift (M / A / E)</legend>
                       <div class="flex h-11 gap-2">
                         @for (s of ['M', 'A', 'E']; track s) {
-                          <label [class]="'flex h-full flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm cursor-pointer ' + (doctorForm().assignedShift.includes($any(s)) ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : 'border-slate-200 bg-white')">
+                          <label [class]="'flex h-full flex-1 items-center justify-center gap-1.5 rounded-xl border px-3 text-sm ' + (editDoc ? 'cursor-pointer ' : 'cursor-not-allowed opacity-75 ') + (doctorForm().assignedShift.includes($any(s)) ? 'border-[#6B1D2F] bg-[#fbf5f7] font-semibold text-[#6B1D2F]' : 'border-slate-200 bg-white')">
                             <input type="checkbox" [disabled]="!editDoc" [checked]="doctorForm().assignedShift.includes($any(s))" (change)="toggleDocShift($any(s), $any($event.target).checked)" class="accent-[#6B1D2F]" />
                             {{ s }}
                           </label>
@@ -1106,7 +1106,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                           <td class="p-2">
                             <div class="flex gap-3">
                               @for (opt of ['Y', 'N', 'NA']; track opt) {
-                                <label class="flex items-center gap-1 text-sm cursor-pointer">
+                                <label [class]="'flex items-center gap-1 text-sm ' + (editPreUse ? 'cursor-pointer' : 'cursor-not-allowed opacity-75')">
                                   <input type="radio" [name]="'pu-' + row.key" [disabled]="!editPreUse" [checked]="row.result === opt" (change)="updatePreUseRow(i, 'result', opt)" class="accent-[#6B1D2F]" />
                                   {{ opt }}
                                 </label>
@@ -1297,7 +1297,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                             <td class="px-3 py-2">
                               <div class="flex gap-3">
                                 @for (opt of ['Yes', 'No']; track opt) {
-                                  <label class="flex items-center gap-1.5 text-sm cursor-pointer">
+                                  <label [class]="'flex items-center gap-1.5 text-sm ' + (editPost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75')">
                                     <input type="radio" [name]="'dc-ws-' + crit.key" [disabled]="!editPost" [checked]="crit.met === opt" (change)="updateDischargeRow(i, 'met', opt)" class="accent-[#6B1D2F]" />
                                     {{ opt }}
                                   </label>
@@ -1315,7 +1315,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
                     <span class="font-medium text-slate-800">Difference between UF goal and achieved excluding intake and infusion is more than 15%</span>
                     <div class="flex gap-4">
                       @for (opt of yesNoOpts; track opt) {
-                        <label class="flex items-center gap-1.5 font-medium cursor-pointer">
+                        <label [class]="'flex items-center gap-1.5 font-medium ' + (editPost ? 'cursor-pointer' : 'cursor-not-allowed opacity-75')">
                           <input type="radio" name="ufDiff15" [disabled]="!editPost" [checked]="nurseForm().ufDifferenceOver15 === opt" (change)="patchNurse('ufDifferenceOver15', opt)" class="accent-[#6B1D2F]" />
                           {{ opt }}
                         </label>
@@ -1465,6 +1465,8 @@ export class PatientFormsWorkspaceComponent {
   }
 
   private applyRoleLandingDefault(): void {
+    this.roleFilter.set('All');
+    this.sectionMenuOpen.set(false);
     const r = this.role();
     if (r === 'OPD') {
       this.activeDoc.set('casesheet');
@@ -1486,6 +1488,9 @@ export class PatientFormsWorkspaceComponent {
         this.activeDoc.set('casesheet');
         this.activeSection.set('cs_a1a2');
       }
+    } else {
+      this.activeDoc.set('casesheet');
+      this.activeSection.set('cs_header');
     }
   }
 
@@ -1638,8 +1643,13 @@ export class PatientFormsWorkspaceComponent {
 
   selectDocument(doc: WorkspaceDocument): void {
     this.activeDoc.set(doc);
+    this.sectionMenuOpen.set(false);
     this.saveMessage.set('');
-    const list = this.filteredSections();
+    let list = this.filteredSections();
+    if (!list.length) {
+      this.roleFilter.set('All');
+      list = this.filteredSections();
+    }
     if (list.length && !list.some(s => s.id === this.activeSection())) {
       this.activeSection.set(list[0].id);
     }
@@ -1647,6 +1657,7 @@ export class PatientFormsWorkspaceComponent {
 
   selectRoleFilter(rf: RoleFilterMode): void {
     this.roleFilter.set(rf);
+    this.sectionMenuOpen.set(false);
     this.saveMessage.set('');
     const inCurrent = WORKSPACE_SECTIONS.filter(s => s.doc === this.activeDoc() && (rf === 'All' || s.roles.includes(rf)));
     if (inCurrent.length) {
@@ -1719,11 +1730,13 @@ export class PatientFormsWorkspaceComponent {
   canEditSection(id: WorkspaceSectionId): boolean {
     const r = this.role();
     if (!r || r === 'Admin' || r === 'Patient' || r === 'Quality') return false;
-    if (id === 'cs_header' || id === 'daily_header' || id === 'daily_turnover') return false;
-    if (r === 'Doctor') return true;
     switch (id) {
       case 'cs_a1a2':
         return r === 'OPD' || r === 'Nurse';
+      case 'cs_a3a5':
+      case 'cs_a6a8':
+      case 'cs_e2':
+        return r === 'Doctor';
       case 'cs_e1':
       case 'cs_e3':
       case 'daily_pre':
@@ -1741,29 +1754,25 @@ export class PatientFormsWorkspaceComponent {
   }
 
   canEditIntraObservations(): boolean {
-    const r = this.role();
-    if (r === 'Doctor') return true;
-    return r === 'Technician' && this.isIntraOpen();
+    return this.role() === 'Technician' && this.isIntraOpen();
   }
 
   canEditMeds(): boolean {
-    const r = this.role();
-    if (r === 'Doctor') return true;
-    return r === 'Nurse' && this.isIntraOpen();
+    return this.role() === 'Nurse' && this.isIntraOpen();
   }
 
   canEditComplications(): boolean {
     const r = this.role();
-    if (r === 'Doctor') return true;
     return (r === 'Nurse' || r === 'Technician') && this.isIntraOpen();
   }
 
   sectionAccessKind(id: WorkspaceSectionId): 'auto' | 'editable' | 'view' | 'locked' {
     if (id === 'cs_header' || id === 'daily_header' || id === 'daily_turnover') return 'auto';
-    if (id === 'daily_intradialytic' && !this.isIntraOpen() && this.role() !== 'Doctor') {
+    const r = this.role();
+    if (id === 'daily_intradialytic' && (r === 'Nurse' || r === 'Technician') && !this.isIntraOpen()) {
       return this.isFinished() ? 'view' : 'locked';
     }
-    if (id === 'daily_post' && !this.isFinished() && this.role() !== 'Doctor') {
+    if (id === 'daily_post' && r === 'Nurse' && !this.isFinished()) {
       return 'locked';
     }
     return this.canEditSection(id) ? 'editable' : 'view';
@@ -1777,7 +1786,10 @@ export class PatientFormsWorkspaceComponent {
   }
 
   sectionAccessHint(id: WorkspaceSectionId): string {
-    if (this.sectionAccessKind(id) !== 'locked') return '';
+    const kind = this.sectionAccessKind(id);
+    if (kind === 'editable') return 'Editable';
+    if (kind === 'view') return 'View Only';
+    if (kind === 'auto') return 'View Only';
     return id === 'daily_intradialytic' ? 'Start Dialysis' : 'Finish Dialysis';
   }
 
@@ -1925,45 +1937,107 @@ export class PatientFormsWorkspaceComponent {
   }
 
   saveCaseSheetNurseSlice(label: string, tag: 'a1a2' | 'e1' | 'e2' | 'e3' | 'preDialysis' | 'intradialytic' | 'postDialysis'): void {
-    const actor = this.state.actorDisplay((this.role() || null) as Role | null);
+    const r = this.role();
+    if (tag === 'a1a2' && !this.canEditSection('cs_a1a2')) return;
+    if (tag === 'e1' && !this.canEditSection('cs_e1')) return;
+    if (tag === 'e2' && !this.canEditSection('cs_e2')) return;
+    if (tag === 'e3' && !this.canEditSection('cs_e3')) return;
+    if (tag === 'preDialysis' && !this.canEditSection('daily_pre')) return;
+    if (tag === 'postDialysis' && !this.canEditSection('daily_post')) return;
+    if (tag === 'intradialytic' && !this.canEditIntraObservations() && !this.canEditMeds() && !this.canEditComplications()) return;
+
+    const actor = this.state.actorDisplay((r || null) as Role | null);
     const now = new Date().toISOString();
+    const base = createDefaultNurseForm(this.patient());
+    const draft = this.nurseForm();
     const stampKey = `${tag}UpdatedBy` as keyof NurseFormData;
     const timeKey = `${tag}UpdatedAt` as keyof NurseFormData;
-    const nextNurse: NurseFormData = {
-      ...this.nurseForm(),
-      [stampKey]: actor,
-      [timeKey]: now,
-      ...(tag === 'intradialytic' && this.role() === 'Nurse'
-        ? { medicationsUpdatedBy: actor, medicationsUpdatedAt: now, complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
-        : {}),
-      ...(tag === 'intradialytic' && this.role() === 'Technician'
-        ? { complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
-        : {}),
-      ...(tag === 'intradialytic' && this.role() === 'Doctor'
-        ? { medicationsUpdatedBy: actor, medicationsUpdatedAt: now, complicationsUpdatedBy: actor, complicationsUpdatedAt: now }
-        : {}),
-    };
+
+    let mergedNurse: NurseFormData = { ...base };
+    if (tag === 'intradialytic') {
+      if (this.canEditIntraObservations()) {
+        mergedNurse.intradialyticRows = draft.intradialyticRows;
+        mergedNurse.intradialyticUpdatedBy = actor;
+        mergedNurse.intradialyticUpdatedAt = now;
+      }
+      if (this.canEditMeds()) {
+        mergedNurse.medicationRows = draft.medicationRows;
+        mergedNurse.medicationsUpdatedBy = actor;
+        mergedNurse.medicationsUpdatedAt = now;
+      }
+      if (this.canEditComplications()) {
+        mergedNurse.complicationRows = draft.complicationRows;
+        mergedNurse.complicationsUpdatedBy = actor;
+        mergedNurse.complicationsUpdatedAt = now;
+      }
+    } else if (tag === 'a1a2') {
+      mergedNurse = {
+        ...base,
+        dialysisType: draft.dialysisType,
+        dialysisVintage: draft.dialysisVintage,
+        nextScheduledReview: draft.nextScheduledReview,
+        firstDialysisDate: draft.firstDialysisDate,
+        referringFacility: draft.referringFacility,
+        primaryRenalDiagnosis: draft.primaryRenalDiagnosis,
+        ckdStage: draft.ckdStage,
+        comorbidities: draft.comorbidities,
+        otherComorbidities: draft.otherComorbidities,
+        allergies: draft.allergies,
+        residualUrineOutput: draft.residualUrineOutput,
+        usualDryWeight: draft.usualDryWeight,
+        mobilityFallRisk: draft.mobilityFallRisk,
+        painAssessment: draft.painAssessment,
+        nutritionConcerns: draft.nutritionConcerns,
+        transplantHistory: draft.transplantHistory,
+        pdHistory: draft.pdHistory,
+        clinicalPriorities: draft.clinicalPriorities,
+        [stampKey]: actor,
+        [timeKey]: now,
+      };
+    } else if (tag === 'e2') {
+      mergedNurse = { ...base, attendanceDeviations: draft.attendanceDeviations, [stampKey]: actor, [timeKey]: now };
+    } else {
+      mergedNurse = { ...draft, [stampKey]: actor, [timeKey]: now };
+    }
+
     const nextTech =
-      tag === 'e1' && nextNurse.e1Checks
-        ? { ...this.techForm(), itemChecks: nextNurse.e1Checks.map(r => ({ ...r })) }
+      tag === 'e1' && mergedNurse.e1Checks
+        ? { ...this.techForm(), itemChecks: mergedNurse.e1Checks.map(row => ({ ...row })) }
         : undefined;
-    this.state.saveUnifiedFormPatch(this.patient(), { nurseForm: nextNurse, ...(nextTech ? { technicianForm: nextTech } : {}) }, label);
+    this.state.saveUnifiedFormPatch(this.patient(), { nurseForm: mergedNurse, ...(nextTech ? { technicianForm: nextTech } : {}) }, label);
     this.saveMessage.set(`${label} saved by ${actor}.`);
   }
 
   saveA3A5DoctorOnly(): void {
+    if (!this.canEditSection('cs_a3a5')) return;
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
     const now = new Date().toISOString();
+    const base = createDefaultNurseForm(this.patient());
+    const draft = this.nurseForm();
     const nextNurse: NurseFormData = {
-      ...this.nurseForm(),
+      ...base,
+      outsideDialysis: draft.outsideDialysis,
+      exposureHistory: draft.exposureHistory,
+      accessType: draft.accessType,
+      accessSide: draft.accessSide,
+      anatomicalSite: draft.anatomicalSite,
+      accessLocation: draft.accessLocation,
+      accessCreationDate: draft.accessCreationDate,
+      lastAccessAssessmentDate: draft.lastAccessAssessmentDate,
+      accessThrillBruit: draft.accessThrillBruit,
+      priorAccessEvents: draft.priorAccessEvents,
       a3a5UpdatedBy: actor,
       a3a5UpdatedAt: now,
+    };
+    const nextDoc: DoctorFormData = {
+      ...createDefaultDoctorForm(this.patient()),
+      complicationRecords: this.doctorForm().complicationRecords,
     };
     this.state.saveUnifiedFormPatch(
       this.patient(),
       {
         nurseForm: nextNurse,
-        doctorForm: this.doctorForm(),
+        doctorForm: nextDoc,
         accessLocation: nextNurse.accessLocation?.trim(),
       },
       'A3–A5 Dialysis History & Vascular Access'
@@ -1972,15 +2046,17 @@ export class PatientFormsWorkspaceComponent {
   }
 
   saveDoctorSections(label: string): void {
+    if (!this.canEditSection('cs_a6a8')) return;
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
     this.state.saveUnifiedFormPatch(this.patient(), { doctorForm: this.doctorForm() }, label);
     this.saveMessage.set(`${label} saved by ${actor}.`);
   }
 
   saveTechSection(label: string): void {
+    const isPreUse = label.toLowerCase().includes('pre-use');
+    if (!this.canEditSection(isPreUse ? 'daily_preuse' : 'daily_tech_equip')) return;
     const actor = this.state.actorDisplay((this.role() || null) as Role | null);
     const now = new Date().toISOString();
-    const isPreUse = label.toLowerCase().includes('pre-use');
     const nextTech: TechnicianFormData = {
       ...this.techForm(),
       submittedBy: actor,
