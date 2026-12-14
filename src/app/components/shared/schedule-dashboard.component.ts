@@ -22,7 +22,11 @@ import {
   categoryForPool,
   createSessionId,
   localDateKey,
+  formatDateDDMMYYYY,
   machinePoolName,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   patientCriticalAlert,
   pendingClinicalFormsForRole,
   saveFile,
@@ -70,24 +74,18 @@ function demoBookingsForMonth(month: Date, machines: Machine[]): Booking[] {
       @if (!selectedDate()) {
         <!-- LEVEL 1 SWITCHER: BOOKINGS CALENDAR vs MONTHLY ATTENDANCE SHEET -->
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div class="inline-flex rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
+          <div [class]="toggleGroupCls">
             <button
               type="button"
               (click)="dashboardMode.set('calendar')"
-              [class]="
-                'rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ' +
-                (dashboardMode() === 'calendar' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
-              "
+              [class]="dashboardMode() === 'calendar' ? toggleActiveCls : toggleIdleCls"
             >
               Bookings Calendar
             </button>
             <button
               type="button"
               (click)="dashboardMode.set('attendance')"
-              [class]="
-                'rounded-lg px-4 py-2 text-xs font-semibold transition cursor-pointer ' +
-                (dashboardMode() === 'attendance' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
-              "
+              [class]="dashboardMode() === 'attendance' ? toggleActiveCls : toggleIdleCls"
             >
               Monthly Attendance Sheet
             </button>
@@ -591,6 +589,9 @@ export class ScheduleDashboardComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly tones = TONES;
   readonly groupNames = MACHINE_GROUP_NAMES;
   readonly poolTabs: readonly string[] = ['All categories', ...MACHINE_GROUP_NAMES];
@@ -731,12 +732,10 @@ export class ScheduleDashboardComponent {
   readonly formattedSelectedDate = computed(() => {
     const d = this.selectedDate();
     if (!d) return '';
-    return new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
+    const parsed = new Date(`${d}T12:00:00`);
+    return Number.isNaN(parsed.getTime())
+      ? formatDateDDMMYYYY(d)
+      : `${parsed.toLocaleDateString('en-GB', { weekday: 'long' })}, ${formatDateDDMMYYYY(parsed)}`;
   });
 
   onMonthChange(next: Date): void {

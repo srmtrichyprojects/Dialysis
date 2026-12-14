@@ -10,6 +10,7 @@ import {
   PRIMARY_CLS,
   PatientReport,
   localDateKey,
+  formatDateDDMMYYYY,
   passportPDF,
   validOrderId,
 } from '../../models/dialysis.models';
@@ -483,11 +484,7 @@ export class PatientPagesComponent {
   }
 
   formatSessionDate(date: string): string {
-    return new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    });
+    return formatDateDDMMYYYY(date);
   }
 
   sessionDetails(sel: Booking): [string, string][] {

@@ -12,6 +12,7 @@ import {
   Role,
   StaffQuery,
   TONES,
+  formatDateTimeDDMMYYYY,
   roleLabel,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
@@ -250,7 +251,7 @@ export class CleaningQueryConversationComponent {
     this.mode() || (this.isTechnician() && this.query().cleaning!.status === 'Awaiting correction' ? 'Resubmitted' : '');
 
   pad2 = (v: number) => String(v).padStart(2, '0');
-  formatDate = (iso: string) => new Date(iso).toLocaleString();
+  formatDate = (iso: string) => formatDateTimeDDMMYYYY(iso);
 
   setMode(next: CleaningQueryAction): void {
     this.reset();
@@ -640,7 +641,7 @@ export class QueriesPortalComponent {
     return q.senderId !== this.actorId() && q.messages.length === 1 ? 'New query' : 'Response received';
   }
 
-  formatDate = (iso: string) => new Date(iso).toLocaleString();
+  formatDate = (iso: string) => formatDateTimeDDMMYYYY(iso);
 
   openCompose(): void {
     this.error.set('');

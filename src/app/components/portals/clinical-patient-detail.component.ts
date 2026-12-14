@@ -34,6 +34,7 @@ import {
   validOrderId,
   validVitals,
   Machine,
+  formatDateTimeDDMMYYYY,
 } from '../../models/dialysis.models';
 import { SafeUrlPipe } from '../../pipes/safe-url.pipe';
 import { ClinicalStatusComponent } from '../shared/badge.component';
@@ -217,8 +218,7 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
         <p role="status" class="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">{{ message() }}</p>
       }
 
-      <!-- Compact Horizontal Section Tabs -->
-      <div role="tablist" aria-label="Patient clinical sections" class="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Patient clinical sections" class="inline-flex flex-wrap gap-1.5 rounded-xl border border-slate-200/90 bg-slate-100/80 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.05)]">
         @for (label of tabs; track label; let i = $index) {
           @if (!(patient().pathway === 'Emergency' && i === 2)) {
             <button
@@ -227,8 +227,10 @@ import { PatientFormsWorkspaceComponent, WorkspaceSectionId } from './patient-fo
               [attr.aria-selected]="tab() === i"
               (click)="tab.set(i)"
               [class]="
-                'min-h-10 shrink-0 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-semibold transition focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
-                (tab() === i ? 'border-[#6B1D2F] bg-[#6B1D2F] text-white shadow-sm' : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50')
+                'min-h-9 shrink-0 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
+                (tab() === i
+                  ? 'bg-white text-[#6B1D2F] shadow-[0_1px_3px_rgba(15,23,42,0.10),0_0_0_1px_rgba(107,29,47,0.08)]'
+                  : 'text-slate-600 hover:bg-white/60 hover:text-slate-900')
               "
             >
               {{ label }}
@@ -1457,7 +1459,7 @@ export class ClinicalPatientDetailComponent implements OnInit {
     return raw.map((s, idx) => ({ ...s, current: idx === currentIdx }));
   });
 
-  formatDate = (iso: string) => new Date(iso).toLocaleString();
+  formatDate = (iso: string) => formatDateTimeDDMMYYYY(iso);
 
   viralStatusCls(value: string): string {
     const base = 'inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold ';

@@ -30,7 +30,12 @@ import {
   TechnicianFormData,
   TechnicianPreUseCheckRow,
   defaultMachineStaff,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
   isDialysisFinishedPhase,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   isIntradialyticSectionOpen,
   isPostDialyticSectionOpen,
   machinePoolName,
@@ -249,12 +254,7 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
       <!-- Clean Top Navigation Card -->
       <section [class]="panelCls + ' p-4 md:p-5'">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 class="text-base font-semibold text-slate-900">Patient Clinical Forms</h3>
-            <p class="mt-0.5 text-xs text-slate-600">
-              All clinical sections are visible to every role. Only assigned roles can edit—Doctor can edit all fields.
-            </p>
-          </div>
+          <h3 class="text-base font-semibold text-slate-900">Patient Clinical Forms</h3>
           <div class="flex flex-wrap items-center gap-2">
             <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="exportCaseSheetPdf()">
               <app-icon name="download" className="h-3.5 w-3.5" />
@@ -274,24 +274,18 @@ function createDefaultTechForm(patient: ClinicalRecord): TechnicianFormData {
           <!-- Form Document Segmented Toggle -->
           <div class="grid min-w-0 gap-1.5">
             <span class="text-xs font-semibold text-slate-600">Document</span>
-            <div class="inline-flex h-10 w-fit max-w-full items-center rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
+            <div [class]="toggleGroupCls">
               <button
                 type="button"
                 (click)="selectDocument('casesheet')"
-                [class]="
-                  'h-full rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ' +
-                  (activeDoc() === 'casesheet' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
-                "
+                [class]="activeDoc() === 'casesheet' ? toggleActiveCls : toggleIdleCls"
               >
                 Case Sheet (A1–E3)
               </button>
               <button
                 type="button"
                 (click)="selectDocument('daily')"
-                [class]="
-                  'h-full rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ' +
-                  (activeDoc() === 'daily' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')
-                "
+                [class]="activeDoc() === 'daily' ? toggleActiveCls : toggleIdleCls"
               >
                 Daily HD Record (B1)
               </button>
@@ -1397,6 +1391,9 @@ export class PatientFormsWorkspaceComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly greenCls = GREEN_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly iconAddBtnCls = ICON_ADD_BTN_CLS;
   readonly iconRemoveBtnCls = ICON_REMOVE_BTN_CLS;
 
@@ -1532,7 +1529,7 @@ export class PatientFormsWorkspaceComponent {
     const uhid = p.uhid || INPATIENT_ADMISSIONS.find(a => a.id === p.id)?.uhid || p.id;
     return [
       { label: 'Patient name / UHID', value: `${p.name} (${uhid})` },
-      { label: 'Profile opened', value: p.intakeAt ? new Date(p.intakeAt).toLocaleString() : 'Registered' },
+      { label: 'Profile opened', value: p.intakeAt ? formatDateTimeDDMMYYYY(p.intakeAt) : 'Registered' },
       { label: 'Mobile / Address', value: `${p.phone} · ${p.address || 'On file'}` },
       { label: 'Attender name / phone', value: `${p.attenderName || 'Not recorded'} · ${p.attender || 'Not recorded'}` },
       { label: 'Dialysis MO / Consultant', value: `${team.mo} · ${team.consultant}` },
@@ -1573,22 +1570,22 @@ export class PatientFormsWorkspaceComponent {
       {
         stage: 'Assigned Technician / Assigned Nurse',
         staff: `${team.tech} / ${team.nurse}`,
-        stamp: techStamp || nurseStamp ? new Date(techStamp || nurseStamp!).toLocaleString() : 'Pending entry',
+        stamp: techStamp || nurseStamp ? formatDateTimeDDMMYYYY(techStamp || nurseStamp!) : 'Pending entry',
       },
       {
         stage: 'Dialysis Medical Officer / JR / PG',
         staff: team.mo,
-        stamp: docStamp ? new Date(docStamp).toLocaleString() : 'Pending Doctor entry',
+        stamp: docStamp ? formatDateTimeDDMMYYYY(docStamp) : 'Pending Doctor entry',
       },
       {
         stage: 'Consultant Nephrologist',
         staff: d.doctorUpdatedBy || p.doctor || team.consultant,
-        stamp: docStamp ? new Date(docStamp).toLocaleString() : 'Pending review',
+        stamp: docStamp ? formatDateTimeDDMMYYYY(docStamp) : 'Pending review',
       },
       {
         stage: 'Infectious Disease Specialist (if required)',
         staff: d.d3SpecialistNameSignature || 'If indicated',
-        stamp: d.d3ReviewDate || 'As required',
+        stamp: d.d3ReviewDate ? formatDateDDMMYYYY(d.d3ReviewDate) : 'As required',
       },
       {
         stage: 'HICC closure where applicable',

@@ -11,6 +11,8 @@ import {
   TechnicianFormData,
   defaultMachineStaff,
   extractEmployeeId,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
   machinePoolName,
 } from '../models/dialysis.models';
 import {
@@ -33,18 +35,12 @@ const MUTED: PdfRgb = { r: 0.35, g: 0.38, b: 0.43 };
 
 function fmtDate(iso?: string): string {
   if (!iso) return '';
-  const s = iso.trim();
-  if (!s) return '';
-  const d = new Date(s.length === 10 ? `${s}T12:00:00` : s);
-  if (Number.isNaN(d.getTime())) return s;
-  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDateDDMMYYYY(iso, iso.trim());
 }
 
 function fmtDateTime(iso?: string): string {
   if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return `${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })} ${d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`;
+  return formatDateTimeDDMMYYYY(iso, false, iso.trim());
 }
 
 function fmtTime(iso?: string): string {

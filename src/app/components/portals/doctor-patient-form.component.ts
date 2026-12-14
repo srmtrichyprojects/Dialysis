@@ -16,6 +16,7 @@ import {
   Machine,
   PANEL_CLS,
   PRIMARY_CLS,
+  formatDateTimeDDMMYYYY,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from '../shared/dialog.component';
@@ -1580,7 +1581,7 @@ export class DoctorPatientFormComponent {
   }
 
   formatTime(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 
   onUhidChange(nextUhid: string): void {

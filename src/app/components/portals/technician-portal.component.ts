@@ -16,6 +16,8 @@ import {
   TECHNICIAN_SLOTS,
   TONES,
   calendarAvailabilityTone,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
   localDateKey,
   machinePoolName,
   validDemographics,
@@ -136,7 +138,7 @@ export class MachineAccessRequestsComponent {
   }
 
   formatDate(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 
   submitRequest(): void {
@@ -407,7 +409,7 @@ export class TechnicianMyMachineComponent {
         dialysisStartedAt: existing.dialysisStartedAt || now,
         dialysisFinishedAt: now,
         completedAt: now,
-        schedule: `${new Date().toLocaleString()} · Dialysis completed · HD-04 · Bay FS2`,
+        schedule: `${formatDateTimeDDMMYYYY(new Date())} · Dialysis completed · HD-04 · Bay FS2`,
         prescribed: existing.prescribed || [],
         uploads: existing.uploads || {},
       };
@@ -444,7 +446,57 @@ export class TechnicianMyMachineComponent {
         </article>
       </section>
     } @else {
-      <form [class]="panelCls + ' mx-auto max-w-3xl space-y-5 p-5'" (ngSubmit)="submit()">
+      <div class="mx-auto max-w-3xl space-y-5">
+        @if (state.weeklyCleaning().activeRun; as wcRun) {
+          <section [class]="panelCls + ' overflow-hidden'">
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+              <div>
+                <h2 class="text-base font-semibold text-slate-900">
+                  Weekly Cleaning · {{ wcRun.targetMachineIds.length }} machine(s)
+                </h2>
+                <p class="mt-0.5 text-xs text-slate-600">
+                  {{ wcRun.id }} · {{ state.weeklyCleaning().config.disinfectantCycle }}
+                </p>
+              </div>
+              <button type="button" [class]="btnCls + ' h-9! px-3.5! text-xs!'" (click)="submitAllRemainingWc(wcRun.targetMachineIds)">
+                Submit All Pending
+              </button>
+            </div>
+            <div class="max-h-60 divide-y divide-slate-100 overflow-y-auto">
+              @for (id of wcRun.targetMachineIds; track id) {
+                <div class="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+                  <div class="flex items-center gap-3">
+                    <span class="font-semibold text-slate-900">HD-{{ padWc(id) }}</span>
+                    <span class="text-slate-500">
+                      @if (wcRun.verifications[id]) {
+                        Quality verified
+                      } @else if (wcRun.submissions[id]) {
+                        Submitted · Awaiting Quality
+                      } @else {
+                        Pending submission
+                      }
+                    </span>
+                  </div>
+                  @if (!wcRun.submissions[id]) {
+                    <button
+                      type="button"
+                      (click)="state.submitWeeklyCleaning(id, wcNotes())"
+                      class="cursor-pointer rounded-lg bg-[#6B1D2F] px-3 py-1.5 font-semibold text-white transition hover:bg-[#521422]"
+                    >
+                      Submit
+                    </button>
+                  } @else {
+                    <span class="rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 font-semibold text-emerald-800">
+                      {{ wcRun.verifications[id] ? 'Verified' : 'Submitted' }}
+                    </span>
+                  }
+                </div>
+              }
+            </div>
+          </section>
+        }
+
+        <form [class]="panelCls + ' space-y-5 p-5'" (ngSubmit)="submit()">
         <div>
           <h2 class="text-lg font-semibold">Post-session cleaning submission</h2>
           <p class="mt-2 text-sm text-slate-600">HD-04 @ Bay FS2 · Gate D safety interlock</p>
@@ -569,14 +621,12 @@ export class TechnicianMyMachineComponent {
           </section>
         </fieldset>
 
-        <p class="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-          All checklist items, cycle details, and three photo records are mandatory. The machine stays locked until a Doctor verifies the evidence and authorizes unlock.
-        </p>
         <button [disabled]="locked() || !complete() || sent()" [class]="(!locked() && complete() && !sent() ? primaryCls : btnCls) + ' w-full'">
           {{ sent() ? 'Submitted · Review Cleaning' : 'Submit Cleaning Evidence' }}
           <app-icon name="arrow" className="h-4 w-4" />
         </button>
       </form>
+      </div>
     }
   `,
 })
@@ -663,6 +713,30 @@ export class TechnicianCleaningComponent {
     this.state.updateMachineStatus(4, 'PENDING VERIFICATION');
     this.state.showToast('Evidence submitted to the Doctor verification queue.');
     this.sent.set(true);
+  }
+
+  wcNotes(): string {
+    const cfg = this.state.weeklyCleaning().config;
+    return `${cfg.disinfectantCycle} · ${cfg.contactMinutes} min contact + loop flush completed`;
+  }
+
+  padWc(n: number): string {
+    return String(n).padStart(2, '0');
+  }
+
+  submitAllRemainingWc(targetIds: number[]): void {
+    const run = this.state.weeklyCleaning().activeRun;
+    if (!run?.active) return;
+    const notes = this.wcNotes();
+    let count = 0;
+    for (const id of targetIds) {
+      if (!run.submissions[id]) {
+        if (this.state.submitWeeklyCleaning(id, notes)) count++;
+      }
+    }
+    if (count > 0) {
+      this.state.showToast(`Submitted weekly cleaning for ${count} machine(s). Awaiting Quality verification.`);
+    }
   }
 }
 
@@ -860,14 +934,12 @@ export class MachineScheduleComponent {
 
   readonly selectedBookings = computed(() => this.bookedOn(this.selectedDate()));
 
-  readonly formattedSelectedDate = computed(() =>
-    new Date(this.selectedDate() + 'T12:00').toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  );
+  readonly formattedSelectedDate = computed(() => {
+    const d = new Date(this.selectedDate() + 'T12:00');
+    return Number.isNaN(d.getTime())
+      ? this.selectedDate()
+      : `${d.toLocaleDateString('en-GB', { weekday: 'long' })}, ${formatDateDDMMYYYY(d)}`;
+  });
 
   onMonthChange(next: Date): void {
     this.month.set(next);

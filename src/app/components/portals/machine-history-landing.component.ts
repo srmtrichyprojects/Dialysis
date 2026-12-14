@@ -9,10 +9,15 @@ import {
   MachineSessionHistoryRow,
   PANEL_CLS,
   PRIMARY_CLS,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   buildMachineCleaningLogs,
   buildMachineSessionHistory,
   categoryForPool,
+  formatDateDDMMYYYY,
   localDateKey,
+  machineMaintenanceSummary,
   machinePoolName,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
@@ -72,28 +77,92 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
           </div>
         </div>
 
+        <!-- Preventive Maintenance Summary Strip -->
+        <div class="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-xl border border-slate-200 bg-[#fcf9fb] px-3.5 py-2.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Last Maintenance</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">{{ maintenance().lastDate }}</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-[#fcf9fb] px-3.5 py-2.5">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Cycle Duration</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">Every {{ maintenance().cycle }}</p>
+          </div>
+          <div
+            [class]="
+              'rounded-xl border px-3.5 py-2.5 ' +
+              (maintenance().pending ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-[#fcf9fb]')
+            "
+          >
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Next Service Due</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">{{ maintenance().nextDueDate }}</p>
+          </div>
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-[#fcf9fb] px-3.5 py-2.5">
+            <div>
+              <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Maintenance Status</p>
+              <div class="mt-1">
+                @if (maintenance().pending) {
+                  <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
+                    <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                    Pending{{ maintenance().daysOverdue > 0 ? ' (' + maintenance().daysOverdue + 'd)' : '' }}
+                  </span>
+                } @else {
+                  <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                    <span class="h-1.5 w-1.5 rounded-full bg-current"></span>
+                    Up to Date
+                  </span>
+                }
+              </div>
+            </div>
+            @if (state.role() === 'Admin' && maintenance().pending) {
+              <button
+                type="button"
+                (click)="state.approveMachineMaintenance(machine().id)"
+                class="cursor-pointer rounded-lg bg-[#6B1D2F] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#541624]"
+              >
+                Approve Done
+              </button>
+            }
+          </div>
+        </div>
+
         <!-- Section Toggle + Date Range & Contextual Filters -->
         <div class="mt-4 flex flex-wrap items-end gap-3 border-t border-slate-100 pt-4">
           <div class="grid gap-1">
             <span class="text-xs font-semibold text-slate-600">Section</span>
-            <div role="tablist" aria-label="Machine history sections" class="inline-flex h-10 w-fit items-center rounded-xl border border-[#e5dfe2] bg-[#f8f5f7] p-1">
+            <div role="tablist" aria-label="Machine history sections" [class]="toggleGroupCls">
               <button
                 type="button"
                 role="tab"
                 [attr.aria-selected]="activeTab() === 'Sessions'"
                 (click)="activeTab.set('Sessions')"
-                [class]="'h-full rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ' + (activeTab() === 'Sessions' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')"
+                [class]="activeTab() === 'Sessions' ? toggleActiveCls : toggleIdleCls"
               >
-                Session History ({{ filteredSessions().length }})
+                <span>Session History</span>
+                <span
+                  [class]="
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ' +
+                    (activeTab() === 'Sessions' ? 'bg-[#f7edf0] text-[#6B1D2F]' : 'bg-slate-200/80 text-slate-600')
+                  "
+                >
+                  {{ filteredSessions().length }}
+                </span>
               </button>
               <button
                 type="button"
                 role="tab"
                 [attr.aria-selected]="activeTab() === 'Cleaning'"
                 (click)="activeTab.set('Cleaning')"
-                [class]="'h-full rounded-lg px-3.5 text-xs font-semibold whitespace-nowrap transition cursor-pointer ' + (activeTab() === 'Cleaning' ? 'bg-[#6B1D2F] text-white shadow-xs' : 'text-slate-700 hover:text-slate-950')"
+                [class]="activeTab() === 'Cleaning' ? toggleActiveCls : toggleIdleCls"
               >
-                Cleaning Logs ({{ filteredCleaning().length }})
+                <span>Cleaning Logs</span>
+                <span
+                  [class]="
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ' +
+                    (activeTab() === 'Cleaning' ? 'bg-[#f7edf0] text-[#6B1D2F]' : 'bg-slate-200/80 text-slate-600')
+                  "
+                >
+                  {{ filteredCleaning().length }}
+                </span>
               </button>
             </div>
           </div>
@@ -172,9 +241,8 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
       <!-- ==================== ACTIVE SECTION TABLE ==================== -->
       @if (activeTab() === 'Sessions') {
         <section [class]="panelCls + ' overflow-hidden'">
-          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f9f6f8] px-5 py-3">
+          <header class="border-b border-slate-200 bg-[#f9f6f8] px-5 py-3">
             <h3 class="text-sm font-semibold text-slate-900">Session History</h3>
-            <span class="text-xs text-slate-600">Click any Session ID to view full treatment &amp; cleaning details</span>
           </header>
 
           <div class="overflow-x-auto">
@@ -217,9 +285,8 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
         </section>
       } @else {
         <section [class]="panelCls + ' overflow-hidden'">
-          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f9f6f8] px-5 py-3">
+          <header class="border-b border-slate-200 bg-[#f9f6f8] px-5 py-3">
             <h3 class="text-sm font-semibold text-slate-900">Cleaning History Logs</h3>
-            <span class="text-xs text-slate-600">Click any Session ID to inspect full cleaning, disinfection &amp; lock details</span>
           </header>
 
           <div class="overflow-x-auto">
@@ -286,52 +353,98 @@ type HistorySectionTab = 'Sessions' | 'Cleaning';
       <!-- Full Session & Cleaning Detail Modal (opened on Session ID hyperlink click) -->
       @if (selectedDetail(); as detail) {
         <app-dialog [title]="'Session Details · ' + detail.sessionId" [wide]="true" (close)="selectedDetail.set(null)">
-          <div class="space-y-4 text-sm">
+          <div class="space-y-5 text-sm">
             @if (detail.session; as s) {
-              <div class="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Dialysis Session Summary</h4>
+              <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f8f5f7] px-4 py-2.5">
+                  <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-700">Dialysis Session Summary</h4>
                   <span [class]="'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ' + outcomeTone(s.sessionOutcome)">
                     {{ s.sessionOutcome }}
                   </span>
                 </div>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div><p class="text-xs text-slate-500">Patient &amp; UHID</p><p class="font-semibold text-slate-900">{{ s.patientName }} ({{ s.uhid }})</p></div>
-                  <div><p class="text-xs text-slate-500">Date &amp; Shift</p><p class="font-semibold text-slate-900">{{ s.dateDisplay }} · {{ s.shift }} ({{ s.shiftWindow }})</p></div>
-                  <div><p class="text-xs text-slate-500">Treatment Window</p><p class="font-medium text-slate-800">{{ s.startFinishTime }}</p></div>
-                  <div><p class="text-xs text-slate-500">Dialyzer &amp; Duration</p><p class="font-medium text-slate-800">{{ s.dialyzer }} · {{ s.durationHours }}</p></div>
-                  <div><p class="text-xs text-slate-500">UF Target / Achieved</p><p class="font-medium text-slate-800">{{ s.ufSummary }}</p></div>
-                  <div><p class="text-xs text-slate-500">Technician / Nurse / MO</p><p class="font-medium text-slate-800">{{ s.technician }} · {{ s.nurse }} · {{ s.doctor }}</p></div>
-                  <div class="sm:col-span-2 lg:col-span-3"><p class="text-xs text-slate-500">Session Lock / Outcome Note</p><p class="font-medium text-slate-800">{{ s.lockReason }}</p></div>
-                </div>
+                <table class="w-full text-left text-sm">
+                  <tbody class="divide-y divide-slate-100">
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Patient &amp; UHID</th>
+                      <td class="px-4 py-2.5 font-semibold text-slate-900">{{ s.patientName }} ({{ s.uhid }})</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Date &amp; Shift</th>
+                      <td class="px-4 py-2.5 font-medium text-slate-900">{{ s.dateDisplay }} · {{ s.shift }} ({{ s.shiftWindow }})</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Treatment Window</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ s.startFinishTime }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Dialyzer &amp; Duration</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ s.dialyzer }} · {{ s.durationHours }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">UF Target / Achieved</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ s.ufSummary }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Technician / Nurse / MO</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ s.technician }} · {{ s.nurse }} · {{ s.doctor }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Session Lock / Outcome Note</th>
+                      <td class="px-4 py-2.5 font-medium text-slate-900">{{ s.lockReason }}</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             }
 
             @if (detail.cleaning; as c) {
-              <div class="rounded-xl border border-slate-200 bg-white p-4">
-                <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Linked Cleaning &amp; Verification Record</h4>
+              <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-[#f8f5f7] px-4 py-2.5">
+                  <h4 class="text-xs font-semibold uppercase tracking-wide text-slate-700">Linked Cleaning &amp; Verification Record</h4>
                   <span [class]="'inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ' + lockTone(c.lockStatus)">
                     {{ c.lockStatus }}
                   </span>
                 </div>
-                <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                  <div><p class="text-xs text-slate-500">Cleaning Log ID / Run #</p><p class="font-mono text-xs font-semibold text-[#6B1D2F]">{{ c.cleaningLogId }} · Run #{{ c.runNumber }}</p></div>
-                  <div><p class="text-xs text-slate-500">Logged At</p><p class="font-medium text-slate-800">{{ c.dateDisplay }} · {{ c.timeDisplay }}</p></div>
-                  <div><p class="text-xs text-slate-500">Cleaned By</p><p class="font-medium text-slate-800">{{ c.cleanedBy }}</p></div>
-                  <div><p class="text-xs text-slate-500">Disinfection Cycle</p><p class="font-medium text-slate-800">{{ c.disinfectionType }}</p></div>
-                  <div><p class="text-xs text-slate-500">Verification Status</p><p class="font-medium text-slate-800">{{ c.verificationStatus }} ({{ c.verifiedBy }})</p></div>
-                  <div><p class="text-xs text-slate-500">Lock Reason</p><p class="font-medium text-slate-800">{{ c.lockReason }}</p></div>
-                </div>
+                <table class="w-full text-left text-sm">
+                  <tbody class="divide-y divide-slate-100">
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Cleaning Log ID / Run #</th>
+                      <td class="px-4 py-2.5 font-mono text-xs font-semibold text-[#6B1D2F]">{{ c.cleaningLogId }} · Run #{{ c.runNumber }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Logged At</th>
+                      <td class="px-4 py-2.5 text-slate-900">{{ c.dateDisplay }} · {{ c.timeDisplay }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Cleaned By</th>
+                      <td class="px-4 py-2.5 font-medium text-slate-900">{{ c.cleanedBy }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Disinfection Cycle</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ c.disinfectionType }}</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Verification Status</th>
+                      <td class="px-4 py-2.5 text-slate-800">{{ c.verificationStatus }} ({{ c.verifiedBy }})</td>
+                    </tr>
+                    <tr>
+                      <th scope="row" class="w-52 bg-[#fcfbfc] px-4 py-2.5 text-xs font-semibold text-slate-600">Lock Reason</th>
+                      <td class="px-4 py-2.5 font-medium text-slate-900">{{ c.lockReason }}</td>
+                    </tr>
+                  </tbody>
+                </table>
 
                 @if (c.cleaningImages.length) {
-                  <div class="mt-4 grid gap-3 sm:grid-cols-3">
-                    @for (img of c.cleaningImages; track img.label + $index) {
-                      <div class="overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                        <img [src]="img.src" [alt]="img.label" class="h-36 w-full object-cover" />
-                        <p class="px-3 py-1.5 text-xs font-semibold text-slate-700">{{ img.label }}</p>
-                      </div>
-                    }
+                  <div class="border-t border-slate-100 bg-slate-50/50 p-4">
+                    <p class="mb-2.5 text-xs font-semibold uppercase tracking-wide text-slate-600">Cleaning Evidence Photographs</p>
+                    <div class="grid gap-3 sm:grid-cols-3">
+                      @for (img of c.cleaningImages; track img.label + $index) {
+                        <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                          <img [src]="img.src" [alt]="img.label" class="h-36 w-full object-cover" />
+                          <p class="px-3 py-1.5 text-xs font-semibold text-slate-700">{{ img.label }}</p>
+                        </div>
+                      }
+                    </div>
                   </div>
                 }
               </div>
@@ -368,6 +481,9 @@ export class MachineHistoryLandingComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly todayIso = localDateKey(new Date());
   readonly activeTab = signal<HistorySectionTab>('Sessions');
@@ -465,6 +581,8 @@ export class MachineHistoryLandingComponent {
     });
   });
 
+  readonly maintenance = computed(() => machineMaintenanceSummary(this.machine(), this.todayIso));
+
   openSessionDetail(
     sessionId: string,
     sessionRow?: MachineSessionHistoryRow,
@@ -531,7 +649,7 @@ export class MachineHistoryLandingComponent {
   private renderSessionsIntoDoc(doc: PdfDocumentBuilder, rows: MachineSessionHistoryRow[], startPageNum: number): number {
     const m = this.machine();
     const colWidths = [88, 128, 110, 152, 144, 160]; // 782
-    const rangeLabel = `Range: ${this.fromDate() || 'Commissioning'} to ${this.toDate() || this.todayIso}`;
+    const rangeLabel = `Range: ${this.fromDate() ? formatDateDDMMYYYY(this.fromDate()) : 'Commissioning'} to ${formatDateDDMMYYYY(this.toDate() || this.todayIso)}`;
     const startPage = (pageNum: number): { p: PdfPageCanvas; y: number } => {
       const p = doc.addPage('landscape');
       let y = drawTsrmmchrcHeader(
@@ -610,7 +728,7 @@ export class MachineHistoryLandingComponent {
     }
 
     const colWidths = [74, 92, 122, 152, 66, 124, 152]; // 782
-    const rangeLabel = `Range: ${this.fromDate() || 'Commissioning'} to ${this.toDate() || this.todayIso}`;
+    const rangeLabel = `Range: ${this.fromDate() ? formatDateDDMMYYYY(this.fromDate()) : 'Commissioning'} to ${formatDateDDMMYYYY(this.toDate() || this.todayIso)}`;
     const startPage = (pageNum: number): { p: PdfPageCanvas; y: number } => {
       const p = doc.addPage('landscape');
       let y = drawTsrmmchrcHeader(
@@ -699,7 +817,7 @@ export class MachineHistoryLandingComponent {
 
   exportActiveSectionExcel(): void {
     const m = this.machine();
-    const rangeLabel = `Range: ${this.fromDate() || 'Commissioning'} to ${this.toDate() || this.todayIso}`;
+    const rangeLabel = `Range: ${this.fromDate() ? formatDateDDMMYYYY(this.fromDate()) : 'Commissioning'} to ${formatDateDDMMYYYY(this.toDate() || this.todayIso)}`;
     if (this.activeTab() === 'Sessions') {
       const rows = this.filteredSessions();
       const fname = `machine-sessions-HD-${this.pad2(m.id)}.xlsx`;

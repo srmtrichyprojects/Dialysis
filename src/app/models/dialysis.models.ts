@@ -16,6 +16,14 @@ export interface Machine {
   adminLocked?: boolean;
   lockReason?: string;
   cleaningRequired?: boolean;
+  maintenanceLastDate?: string;
+  maintenanceCycle?: string;
+  maintenanceNextDueDate?: string;
+  maintenanceApprovedBy?: string;
+  maintenanceApprovedAt?: string;
+  maintenanceNotes?: string;
+  wcLocked?: boolean;
+  preWcStatus?: Status;
 }
 
 export interface Booking {
@@ -835,13 +843,105 @@ export function defaultMachineStaff(id: number): Pick<Machine, 'technician' | 'n
   };
 }
 
+export const MAINTENANCE_CYCLES = ['2 weeks', '1 month', '3 months', '6 months', '12 months'] as const;
+export type MaintenanceCycle = (typeof MAINTENANCE_CYCLES)[number] | string;
+
+export function formatDateDDMMYYYY(raw?: string | Date | null, fallback = ''): string {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  if (raw instanceof Date) {
+    if (Number.isNaN(raw.getTime())) return fallback;
+    return `${String(raw.getDate()).padStart(2, '0')}/${String(raw.getMonth() + 1).padStart(2, '0')}/${raw.getFullYear()}`;
+  }
+  const s = String(raw).trim();
+  if (!s) return fallback;
+  const isoMatch = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (isoMatch) return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  if (/^\d{2}\/\d{2}\/\d{4}$/.test(s)) return s;
+  const parsed = new Date(s);
+  if (Number.isNaN(parsed.getTime())) return s;
+  return `${String(parsed.getDate()).padStart(2, '0')}/${String(parsed.getMonth() + 1).padStart(2, '0')}/${parsed.getFullYear()}`;
+}
+
+export function formatDateTimeDDMMYYYY(
+  raw?: string | Date | null,
+  withSeconds = false,
+  fallback = ''
+): string {
+  if (raw === undefined || raw === null || raw === '') return fallback;
+  const s = raw instanceof Date ? '' : String(raw).trim();
+  if (s && /^(1[3-9]|2\d|3[01])\/\d{2}\/\d{4}/.test(s)) return s;
+  const d = raw instanceof Date ? raw : new Date(s);
+  if (Number.isNaN(d.getTime())) return s || fallback;
+  const datePart = formatDateDDMMYYYY(d, fallback);
+  const timePart = d.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(withSeconds ? { second: '2-digit' } : {}),
+  });
+  return `${datePart}, ${timePart}`;
+}
+
+export function addMaintenanceCycleToIso(lastDateIso: string, cycle: string): string {
+  const base = new Date(`${(lastDateIso || '').slice(0, 10)}T12:00:00`);
+  if (Number.isNaN(base.getTime())) return '';
+  const lower = (cycle || '3 months').toLowerCase();
+  if (lower.includes('week')) {
+    const weeks = Number.parseInt(lower, 10) || 2;
+    base.setDate(base.getDate() + weeks * 7);
+  } else if (lower.includes('year')) {
+    const yrs = Number.parseInt(lower, 10) || 1;
+    base.setFullYear(base.getFullYear() + yrs);
+  } else if (lower.includes('day')) {
+    const days = Number.parseInt(lower, 10) || 30;
+    base.setDate(base.getDate() + days);
+  } else {
+    const months = Number.parseInt(lower, 10) || 3;
+    base.setMonth(base.getMonth() + months);
+  }
+  return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+}
+
+export function machineMaintenanceSummary(machine: Machine, todayIso: string): {
+  lastDate: string;
+  cycle: string;
+  nextDueDate: string;
+  pending: boolean;
+  daysOverdue: number;
+  statusLabel: 'Maintenance Pending' | 'Up to Date';
+} {
+  const defaultCycles = ['3 months', '6 months', '2 weeks', '1 month'];
+  const cycle = machine.maintenanceCycle || defaultCycles[(machine.id - 1) % defaultCycles.length];
+  const lastDate =
+    machine.maintenanceLastDate ||
+    ([3, 13, 26].includes(machine.id) ? '2026-08-15' : '2026-11-20');
+  const nextDueDate = machine.maintenanceNextDueDate || addMaintenanceCycleToIso(lastDate, cycle);
+  const dueMs = new Date(`${nextDueDate}T12:00:00`).getTime();
+  const todayMs = new Date(`${todayIso}T12:00:00`).getTime();
+  const diffDays = Number.isNaN(dueMs) || Number.isNaN(todayMs) ? 0 : Math.floor((todayMs - dueMs) / 86400000);
+  const pending = diffDays >= 0 || machine.status === 'MAINTENANCE';
+  return {
+    lastDate: formatDateDDMMYYYY(lastDate),
+    cycle,
+    nextDueDate: formatDateDDMMYYYY(nextDueDate),
+    pending,
+    daysOverdue: Math.max(0, diffDays),
+    statusLabel: pending ? 'Maintenance Pending' : 'Up to Date',
+  };
+}
+
 export const FLEET: Machine[] = Array.from({ length: 27 }, (_, i) => {
   const id = i + 1;
+  const cycle = ['3 months', '6 months', '2 weeks', '1 month'][i % 4];
+  const lastDate = [3, 13, 26].includes(id) ? '2026-08-15' : '2026-11-20';
   return {
     id,
     pool: categoryForMachine(id).key,
     bay: `${i < 10 ? 'FS' : i < 20 ? 'GR' : 'IS'}${(i % 10) + 1}`,
     status: ([2, 8, 16].includes(i) ? 'HOLD' : [12, 25].includes(i) ? 'MAINTENANCE' : i % 3 === 0 && i !== 3 ? 'READY' : 'IN-SESSION') as Status,
+    maintenanceLastDate: lastDate,
+    maintenanceCycle: cycle,
+    maintenanceNextDueDate: addMaintenanceCycleToIso(lastDate, cycle),
+    maintenanceApprovedBy: [3, 13, 26].includes(id) ? undefined : 'Anitha Kumar (ADM-001)',
     ...defaultMachineStaff(id),
   };
 });
@@ -869,6 +969,12 @@ export const INPUT_CLS =
   'min-h-11 w-full min-w-0 rounded-xl border border-[#c9b9c0] bg-white px-3.5 text-sm text-slate-800 shadow-[0_1px_2px_rgba(45,25,34,0.05)] outline-none transition-[border-color,box-shadow] duration-200 placeholder:text-slate-400/60 enabled:hover:border-[#a98995] focus:border-[#8a4057] focus:ring-2 focus:ring-[#6B1D2F]/15 disabled:bg-slate-50 disabled:text-slate-600 motion-reduce:transition-none';
 export const PANEL_CLS =
   'min-w-0 rounded-2xl border border-[#e9e3e7] bg-white bg-linear-to-b from-white to-[#fffefe] shadow-surface transition-[border-color,box-shadow] duration-200 motion-reduce:transition-none';
+export const TOGGLE_GROUP_CLS =
+  'inline-flex h-10 w-fit max-w-full items-center gap-1 rounded-xl border border-slate-200/90 bg-slate-100/90 p-1 shadow-[inset_0_1px_2px_rgba(15,23,42,0.06)]';
+export const TOGGLE_BTN_BASE_CLS =
+  'inline-flex h-full shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3.5 text-xs font-semibold transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] focus-visible:ring-offset-1 cursor-pointer motion-reduce:transition-none';
+export const TOGGLE_BTN_ACTIVE_CLS = `${TOGGLE_BTN_BASE_CLS} bg-white text-[#6B1D2F] shadow-[0_1px_3px_rgba(15,23,42,0.10),0_0_0_1px_rgba(107,29,47,0.08)]`;
+export const TOGGLE_BTN_IDLE_CLS = `${TOGGLE_BTN_BASE_CLS} font-medium! text-slate-600 hover:bg-white/60 hover:text-slate-900`;
 
 export const machineStatusGroup = (status: Status): Status => status;
 export const machineStatusLabel = (status: Status) => (status === 'HOLD' ? 'LOCKED' : status === 'PENDING VERIFICATION' ? 'REVIEW CLEANING' : status);
@@ -1550,7 +1656,7 @@ export function computeNextDatesFromCadence(frequencyDays: string, anchorIso: st
 function formatScheduleDateLabel(isoDate: string): string {
   const d = new Date(`${isoDate}T12:00:00`);
   if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+  return `${d.toLocaleDateString('en-GB', { weekday: 'short' })}, ${formatDateDDMMYYYY(d)}`;
 }
 
 export function patientNextSchedules(patient: ClinicalRecord, bookings: Booking[], machines: Machine[]): PatientNextSchedule[] {
@@ -1750,8 +1856,7 @@ export function buildMachineHistoryRows(
   };
 
   const formatDateDisp = (iso: string) => {
-    const d = new Date(`${iso}T12:00:00`);
-    return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    return formatDateDDMMYYYY(iso, iso);
   };
 
   // 1. Commissioning & early historical cycle records (from start up to today)
@@ -2014,8 +2119,7 @@ const SESSION_PATIENTS_BY_GROUP: Record<'Positive' | 'HBV' | 'Negative' | 'Bridg
 };
 
 function fmtHistoryDate(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+  return formatDateDDMMYYYY(iso, iso);
 }
 
 function machinePatientPoolList(machine: Machine): { name: string; uhid: string }[] {
@@ -2324,3 +2428,69 @@ export function buildMachineCleaningLogs(
 
   return logs.sort((a, b) => b.isoDate.localeCompare(a.isoDate));
 }
+
+export type WeeklyCleaningScope = 'All' | 'Group' | 'Specific';
+
+export interface WeeklyCleaningConfig {
+  autoSaturdayEveningLock: boolean;
+  saturdayLockHour: number; // e.g., 18 (6:00 PM)
+  scope: WeeklyCleaningScope;
+  targetGroups: ('Positive' | 'Negative' | 'Bridge')[];
+  targetMachineIds: number[];
+  disinfectantCycle: string;
+  contactMinutes: number;
+  requireEndotoxinFlush: boolean;
+  requireQualitySignoffForMonday: boolean;
+  notes: string;
+}
+
+export interface WeeklyCleaningSubmission {
+  machineId: number;
+  submittedBy: string;
+  submittedAt: string;
+  cycle: string;
+  notes: string;
+  photo?: string;
+}
+
+export interface WeeklyCleaningVerification {
+  machineId: number;
+  verifiedBy: string;
+  verifiedAt: string;
+}
+
+export interface WeeklyCleaningRun {
+  id: string;
+  active: boolean;
+  reason: 'Scheduled Saturday Evening Lock' | 'Declared by Quality';
+  declaredBy: string;
+  declaredAt: string;
+  completedAt?: string;
+  targetMachineIds: number[];
+  submissions: Record<number, WeeklyCleaningSubmission>;
+  verifications: Record<number, WeeklyCleaningVerification>;
+}
+
+export interface WeeklyCleaningState {
+  config: WeeklyCleaningConfig;
+  activeRun: WeeklyCleaningRun | null;
+  historyRuns: WeeklyCleaningRun[];
+  lastAutoSaturdayDate?: string;
+}
+
+export const DEFAULT_WEEKLY_CLEANING_STATE: WeeklyCleaningState = {
+  config: {
+    autoSaturdayEveningLock: true,
+    saturdayLockHour: 18,
+    scope: 'All',
+    targetGroups: ['Positive', 'Negative', 'Bridge'],
+    targetMachineIds: [],
+    disinfectantCycle: 'Thermal Citric 85°C + Peracetic 0.2% Deep-Clean',
+    contactMinutes: 45,
+    requireEndotoxinFlush: true,
+    requireQualitySignoffForMonday: true,
+    notes: 'Saturday evening fleet lock. All machines require weekly deep-clean & Quality verification before Monday morning release.',
+  },
+  activeRun: null,
+  historyRuns: [],
+};

@@ -61,4 +61,21 @@ static async Task EnsurePostgresDatabaseAndSchemaAsync(string connString, IServi
     using var scope = services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<DialysisDbContext>();
     await db.Database.EnsureCreatedAsync();
+
+    // Ensure additive maintenance & WC columns exist if table was already created earlier
+    string[] alterCols =
+    [
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceLastDate\" character varying(32)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceCycle\" character varying(64)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceNextDueDate\" character varying(32)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceApprovedBy\" character varying(160)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceApprovedAt\" character varying(64)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"MaintenanceNotes\" character varying(500)",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"WcLocked\" boolean NOT NULL DEFAULT FALSE",
+        "ALTER TABLE machines ADD COLUMN IF NOT EXISTS \"PreWcStatus\" character varying(48)"
+    ];
+    foreach (var sql in alterCols)
+    {
+        await db.Database.ExecuteSqlRawAsync(sql);
+    }
 }

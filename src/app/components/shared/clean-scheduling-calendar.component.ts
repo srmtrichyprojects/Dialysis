@@ -20,6 +20,7 @@ import {
   patientNextSchedules,
   poolMachineIds,
   readySchedulingMachines,
+  formatDateDDMMYYYY,
   resolvePatientAssignment,
   schedulingPoolLabel,
   validDemographics,
@@ -217,13 +218,12 @@ export class SessionSelectionPopupComponent implements OnInit {
   );
 
   poolLabel = () => schedulingPoolLabel(this.pool());
-  formattedDate = () =>
-    new Date(`${this.date()}T00:00:00`).toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+  formattedDate = () => {
+    const parsed = new Date(`${this.date()}T00:00:00`);
+    return Number.isNaN(parsed.getTime())
+      ? formatDateDDMMYYYY(this.date())
+      : `${parsed.toLocaleDateString('en-GB', { weekday: 'long' })}, ${formatDateDDMMYYYY(parsed)}`;
+  };
 
   pad2 = (v: number | string) => String(v).padStart(2, '0');
   num = (v: string) => Number(v);
@@ -366,7 +366,10 @@ export class CleanSchedulingCalendarComponent implements OnInit {
   }
 
   formatIsoDisplay(iso: string): string {
-    return new Date(`${iso}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' });
+    const parsed = new Date(`${iso}T12:00:00`);
+    return Number.isNaN(parsed.getTime())
+      ? formatDateDDMMYYYY(iso)
+      : `${parsed.toLocaleDateString('en-GB', { weekday: 'short' })}, ${formatDateDDMMYYYY(parsed)}`;
   }
 
   shiftTitle(code: ShiftCode): string {
@@ -423,11 +426,7 @@ export class CleanSchedulingCalendarComponent implements OnInit {
 
   selectedSummary(): string {
     const v = this.value();
-    const dateStr = new Date(`${v.date}T00:00:00`).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    const dateStr = formatDateDDMMYYYY(v.date);
     const shiftName = CLINICAL_SHIFTS.find(s => s.code === v.shift)?.name || v.shift;
     const bay = this.machines().find(m => m.id === Number(v.machine))?.bay || '';
     return `${dateStr} · ${shiftName} · HD-${String(v.machine).padStart(2, '0')} · Bay ${bay}`;
@@ -524,11 +523,7 @@ export class ClinicalSchedulingModalComponent {
     }
     const shiftObj = CLINICAL_SHIFTS.find(sh => sh.code === s.shift)!;
     const sessionId = createSessionId(p.uhid || p.id, machine, s.date, s.shift, nextSessionSequence(this.bookings()));
-    const dateLabel = new Date(`${s.date}T00:00:00`).toLocaleDateString('en-GB', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
+    const dateLabel = formatDateDDMMYYYY(s.date);
     this.reserve.emit({
       record: {
         ...p,

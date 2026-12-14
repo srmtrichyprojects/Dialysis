@@ -20,8 +20,13 @@ import {
   calendarAvailabilityTone,
   categoryForPool,
   createSessionId,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
   localDateKey,
   machinePoolName,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
 } from '../../models/dialysis.models';
 
 function demoCalendarBookings(month: Date, machines: Machine[]): Booking[] {
@@ -567,14 +572,12 @@ export class DoctorCalendarComponent {
       .sort((a, b) => ['MR', 'AF', 'EV'].indexOf(a.shift) - ['MR', 'AF', 'EV'].indexOf(b.shift));
   });
 
-  readonly formattedSelectedDate = computed(() =>
-    new Date(this.selectedDate() + 'T12:00').toLocaleDateString('en-GB', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-    })
-  );
+  readonly formattedSelectedDate = computed(() => {
+    const d = new Date(this.selectedDate() + 'T12:00');
+    return Number.isNaN(d.getTime())
+      ? this.selectedDate()
+      : `${d.toLocaleDateString('en-GB', { weekday: 'long' })}, ${formatDateDDMMYYYY(d)}`;
+  });
 
   onMonthChange(next: Date): void {
     this.month.set(next);
@@ -969,7 +972,7 @@ export class DoctorPatientsComponent {
   }
 
   formatBookingDate(date: string): string {
-    return new Date(date + 'T12:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    return formatDateDDMMYYYY(date);
   }
 
   detailCards(p: PatientProfile): { title: string; entries: [string, string][] }[] {
@@ -1027,64 +1030,304 @@ export class DoctorPatientsComponent {
   standalone: true,
   imports: [BadgeComponent, IconComponent],
   template: `
-    <section [class]="panelCls + ' p-5'">
-      @if (state.role() === 'Admin') {
-        <button type="button" [class]="btnCls + ' mb-4'" (click)="state.go('Analytics')">
-          <app-icon name="chevron" className="h-4 w-4" />
-          Back to Analytics
-        </button>
-      }
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
-        @if (state.role() === 'Quality') {
-          <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">View only</span>
-        }
-      </div>
-      <p class="mb-4 mt-2 text-sm text-slate-600">
-        {{
-          state.role() === 'Quality'
-            ? 'Read-only view of the cleaning verification queue. Evidence can be inspected, but no actions can be taken.'
-            : 'Review technician evidence and authorize the machine for its next treatment.'
-        }}
-      </p>
-      @for (m of state.verificationQueue(); track m.id) {
-        <div class="grid grid-cols-1 items-center gap-3 border-t border-slate-100 py-4 md:grid-cols-[minmax(0,1fr)_190px_190px]">
-          <div class="min-w-0">
-            <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
-            <p class="mt-1 text-sm text-slate-600">Bay {{ m.bay }} · {{ subtitle(m) }}</p>
+    @if (state.role() === 'Quality') {
+      <section [class]="panelCls + ' overflow-hidden'">
+        <!-- Header & Section Toggle -->
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div class="flex flex-wrap items-center gap-2.5">
+            <h2 class="text-lg font-semibold text-slate-900">Cleaning verification</h2>
+            @if (activeTab() === 'Daily') {
+              <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">View only</span>
+            } @else if (state.weeklyCleaning().activeRun; as wcRun) {
+              <span class="rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-semibold text-[#6B1D2F]">
+                {{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }} Verified
+              </span>
+            }
           </div>
-          <div class="flex md:justify-start">
-            <app-badge [status]="m.status" />
-          </div>
-          <div class="flex md:justify-end">
-            <button type="button" [class]="btnCls + ' w-full md:w-[180px] justify-between'" (click)="state.reviewMachine(m.id)">
-              {{ actionLabel(m) }}
-              <app-icon name="arrow" className="h-4 w-4" />
+
+          <div
+            role="tablist"
+            aria-label="Cleaning verification sections"
+            [class]="toggleGroupCls"
+          >
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'Daily'"
+              (click)="activeTab.set('Daily')"
+              [class]="activeTab() === 'Daily' ? toggleActiveCls : toggleIdleCls"
+            >
+              <span>Daily Cleaning</span>
+              <span
+                [class]="
+                  'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ' +
+                  (activeTab() === 'Daily' ? 'bg-[#f7edf0] text-[#6B1D2F]' : 'bg-slate-200/80 text-slate-600')
+                "
+              >
+                {{ state.verificationQueue().length }}
+              </span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              [attr.aria-selected]="activeTab() === 'Weekly'"
+              (click)="activeTab.set('Weekly')"
+              [class]="activeTab() === 'Weekly' ? toggleActiveCls : toggleIdleCls"
+            >
+              <span>Weekly Cleaning</span>
+              @if (state.weeklyCleaning().activeRun; as wcRun) {
+                <span
+                  [class]="
+                    'rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ' +
+                    (activeTab() === 'Weekly' ? 'bg-[#f7edf0] text-[#6B1D2F]' : 'bg-slate-200/80 text-slate-600')
+                  "
+                >
+                  {{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}
+                </span>
+              }
             </button>
           </div>
         </div>
-      }
-      @if (!state.verificationQueue().length) {
-        <p class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">No machines are awaiting cleaning verification.</p>
-      }
-    </section>
+
+        @if (activeTab() === 'Daily') {
+          @if (state.verificationQueue().length) {
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th scope="col" class="px-5 py-3">Machine</th>
+                    <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
+                    <th scope="col" class="px-4 py-3">Cleaning / Lock Details</th>
+                    <th scope="col" class="px-4 py-3">Status</th>
+                    <th scope="col" class="px-5 py-3 text-right">Inspect</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  @for (m of state.verificationQueue(); track m.id) {
+                    <tr class="transition-colors hover:bg-slate-50/70">
+                      <td class="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-900">HD-{{ pad(m.id) }}-6TRV</td>
+                      <td class="whitespace-nowrap px-4 py-3.5 text-slate-600">Bay {{ m.bay }} · {{ poolName(m) }}</td>
+                      <td class="px-4 py-3.5 text-slate-600">{{ subtitle(m) }}</td>
+                      <td class="whitespace-nowrap px-4 py-3.5">
+                        <app-badge [status]="m.status" />
+                      </td>
+                      <td class="whitespace-nowrap px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          [class]="btnCls + ' h-9! px-3! text-xs!'"
+                          (click)="state.reviewMachine(m.id)"
+                        >
+                          {{ actionLabel(m) }}
+                          <app-icon name="arrow" className="h-3.5 w-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="p-6">
+              <p class="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
+                No machines are awaiting daily cleaning verification.
+              </p>
+            </div>
+          }
+        } @else {
+          @if (state.weeklyCleaning().activeRun; as wcRun) {
+            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#fcf9fb] px-5 py-3 text-xs text-slate-700">
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+                <span>Run <strong class="font-mono text-slate-900">{{ wcRun.id }}</strong></span>
+                <span>{{ wcRun.reason }}</span>
+                <span>Submitted: <strong>{{ wcSubmittedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}</strong></span>
+                <span>Verified: <strong class="text-[#6B1D2F]">{{ wcVerifiedCount(wcRun) }}/{{ wcRun.targetMachineIds.length }}</strong></span>
+              </div>
+            </div>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-left text-sm">
+                <thead class="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                  <tr>
+                    <th scope="col" class="px-5 py-3">Machine</th>
+                    <th scope="col" class="px-4 py-3">Bay &amp; Pool</th>
+                    <th scope="col" class="px-4 py-3">Technician Cleaning</th>
+                    <th scope="col" class="px-4 py-3">Quality Verification</th>
+                    <th scope="col" class="px-5 py-3 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  @for (id of wcRun.targetMachineIds; track id) {
+                    <tr class="transition-colors hover:bg-slate-50/70">
+                      <td class="whitespace-nowrap px-5 py-3.5 font-semibold text-slate-900">HD-{{ pad(id) }}-6TRV</td>
+                      <td class="whitespace-nowrap px-4 py-3.5 text-slate-600">
+                        Bay {{ machineBay(id) }} · {{ machinePoolLabel(id) }}
+                      </td>
+                      <td class="px-4 py-3.5">
+                        @if (wcRun.submissions[id]; as sub) {
+                          <div class="font-medium text-emerald-700">Completed · {{ sub.submittedAt }}</div>
+                          <div class="text-xs text-slate-500">{{ sub.submittedBy }}</div>
+                        } @else {
+                          <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
+                            Awaiting Technician
+                          </span>
+                        }
+                      </td>
+                      <td class="px-4 py-3.5">
+                        @if (wcRun.verifications[id]; as ver) {
+                          <span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
+                            Verified · {{ ver.verifiedAt }}
+                          </span>
+                        } @else {
+                          <span class="inline-flex rounded-full bg-[#f7edf0] px-2.5 py-0.5 text-xs font-medium text-[#6B1D2F]">
+                            Pending Verification
+                          </span>
+                        }
+                      </td>
+                      <td class="whitespace-nowrap px-5 py-3.5 text-right">
+                        @if (!wcRun.verifications[id]) {
+                          <button
+                            type="button"
+                            [disabled]="!wcRun.submissions[id]"
+                            (click)="state.verifyWeeklyCleaningMachine(id)"
+                            class="inline-flex h-9 cursor-pointer items-center justify-center rounded-xl bg-[#6B1D2F] px-3.5 text-xs font-semibold text-white transition hover:bg-[#521422] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500"
+                          >
+                            Verify WC
+                          </button>
+                        } @else {
+                          <span class="text-xs font-semibold text-emerald-700">Verified</span>
+                        }
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="p-6">
+              <div class="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
+                <p class="font-semibold text-slate-900">No active Weekly Cleaning (WC) lock</p>
+                <p class="mt-0.5 text-xs text-slate-600">
+                  Saturday auto-lock:
+                  <strong>{{ state.weeklyCleaning().config.autoSaturdayEveningLock ? 'Enabled (' + state.weeklyCleaning().config.saturdayLockHour + ':00)' : 'Disabled' }}</strong>.
+                </p>
+              </div>
+            </div>
+          }
+
+          @if (state.weeklyCleaning().historyRuns.length) {
+            <div class="border-t border-slate-200">
+              <div class="bg-[#fcf9fb] px-5 py-3">
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-slate-600">Completed Weekly Cleaning Runs</h3>
+              </div>
+              <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="border-y border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600">
+                    <tr>
+                      <th scope="col" class="px-5 py-2.5">Run ID</th>
+                      <th scope="col" class="px-4 py-2.5">Trigger</th>
+                      <th scope="col" class="px-4 py-2.5">Declared By</th>
+                      <th scope="col" class="px-4 py-2.5">Machines</th>
+                      <th scope="col" class="px-5 py-2.5 text-right">Unlocked At</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-slate-100">
+                    @for (h of state.weeklyCleaning().historyRuns; track h.id) {
+                      <tr>
+                        <td class="px-5 py-3 font-mono text-xs font-semibold text-slate-900">{{ h.id }}</td>
+                        <td class="px-4 py-3 text-slate-700">{{ h.reason }}</td>
+                        <td class="px-4 py-3 text-slate-600">{{ h.declaredBy }}</td>
+                        <td class="px-4 py-3 font-semibold text-emerald-700">{{ h.targetMachineIds.length }}/{{ h.targetMachineIds.length }}</td>
+                        <td class="px-5 py-3 text-right text-slate-600">{{ formatWcDate(h.completedAt || h.declaredAt) }}</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          }
+        }
+      </section>
+    } @else {
+      <section [class]="panelCls + ' p-5'">
+        @if (state.role() === 'Admin') {
+          <button type="button" [class]="btnCls + ' mb-4'" (click)="state.go('Analytics')">
+            <app-icon name="chevron" className="h-4 w-4" />
+            Back to Analytics
+          </button>
+        }
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <h2 class="font-semibold">Cleaning verification · {{ state.verificationQueue().length }} machines</h2>
+        </div>
+        @for (m of state.verificationQueue(); track m.id) {
+          <div class="grid grid-cols-1 items-center gap-3 border-t border-slate-100 py-4 md:grid-cols-[minmax(0,1fr)_190px_190px]">
+            <div class="min-w-0">
+              <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
+              <p class="mt-1 text-sm text-slate-600">Bay {{ m.bay }} · {{ subtitle(m) }}</p>
+            </div>
+            <div class="flex md:justify-start">
+              <app-badge [status]="m.status" />
+            </div>
+            <div class="flex md:justify-end">
+              <button type="button" [class]="btnCls + ' w-full md:w-[180px] justify-between'" (click)="state.reviewMachine(m.id)">
+                {{ actionLabel(m) }}
+                <app-icon name="arrow" className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        }
+        @if (!state.verificationQueue().length) {
+          <p class="rounded-lg bg-emerald-50 p-4 text-sm text-emerald-800">No machines are awaiting cleaning verification.</p>
+        }
+      </section>
+    }
   `,
 })
 export class CleaningVerificationViewComponent {
   readonly state = inject(DialysisStateService);
   readonly btnCls = BTN_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
+  readonly activeTab = signal<'Daily' | 'Weekly'>('Daily');
 
   pad(n: number): string {
     return String(n).padStart(2, '0');
   }
 
+  poolName(m: Machine): string {
+    return categoryForPool(m.pool).short;
+  }
+
+  machineBay(id: number): string {
+    return this.state.machines().find(item => item.id === id)?.bay || 'FS2';
+  }
+
+  machinePoolLabel(id: number): string {
+    const m = this.state.machines().find(item => item.id === id);
+    return m ? categoryForPool(m.pool).short : 'Dialysis';
+  }
+
+  wcSubmittedCount(run: { submissions: Record<number, unknown> }): number {
+    return Object.keys(run.submissions || {}).length;
+  }
+
+  wcVerifiedCount(run: { verifications: Record<number, unknown> }): number {
+    return Object.keys(run.verifications || {}).length;
+  }
+
+  formatWcDate(raw?: string): string {
+    return formatDateTimeDDMMYYYY(raw, true);
+  }
+
   subtitle(m: Machine): string {
+    if (m.wcLocked) return 'Weekly Cleaning (WC) Lock · Quality verification required';
     const seed = VERIFICATION_SEEDS[m.id];
     return seed ? `${seed.tech} · ${seed.time}` : categoryForPool(m.pool).label;
   }
 
   actionLabel(m: Machine): string {
+    if (m.wcLocked) return 'View WC Lock';
     if (m.status === 'PENDING VERIFICATION') {
       return this.state.role() === 'Doctor' ? 'Verify Cleaning' : 'View Cleaning';
     }

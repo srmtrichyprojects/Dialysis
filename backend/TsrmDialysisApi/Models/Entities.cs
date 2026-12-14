@@ -97,6 +97,29 @@ public class MachineEntity
 
     public bool CleaningRequired { get; set; }
 
+    [MaxLength(32)]
+    public string? MaintenanceLastDate { get; set; }
+
+    [MaxLength(64)]
+    public string? MaintenanceCycle { get; set; }
+
+    [MaxLength(32)]
+    public string? MaintenanceNextDueDate { get; set; }
+
+    [MaxLength(160)]
+    public string? MaintenanceApprovedBy { get; set; }
+
+    [MaxLength(64)]
+    public string? MaintenanceApprovedAt { get; set; }
+
+    [MaxLength(500)]
+    public string? MaintenanceNotes { get; set; }
+
+    public bool WcLocked { get; set; }
+
+    [MaxLength(48)]
+    public string? PreWcStatus { get; set; }
+
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }
 

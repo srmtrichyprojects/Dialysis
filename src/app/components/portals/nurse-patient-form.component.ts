@@ -25,6 +25,7 @@ import {
   pendingClinical,
   PRIMARY_CLS,
   requiredClinicalReports,
+  formatDateTimeDDMMYYYY,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from '../shared/dialog.component';
@@ -2167,7 +2168,7 @@ export class NursePatientFormComponent {
   }
 
   formatTime(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 
   setField<K extends keyof NurseFormData>(key: K, value: NurseFormData[K]): void {

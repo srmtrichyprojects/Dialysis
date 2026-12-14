@@ -1,5 +1,5 @@
 import { Component, computed, inject, input } from '@angular/core';
-import { BTN_CLS, NAVIGATION, PRIMARY_CLS, ROLE_NOTICES, roleLabel } from '../../models/dialysis.models';
+import { BTN_CLS, NAVIGATION, PRIMARY_CLS, ROLE_NOTICES, formatDateTimeDDMMYYYY, roleLabel } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { DialogComponent } from './dialog.component';
 import { IconComponent } from './icon.component';
@@ -13,7 +13,14 @@ function resolveRoleNotices(state: DialysisStateService, extra: string[]): strin
       'நாளை காலை 07:00 மணிக்கு டயாலிசிஸ் அமர்வு உறுதிசெய்யப்பட்டது',
     ];
   }
-  return [...state.editRequestNotices(), ...extra, ...ROLE_NOTICES[r]];
+  const roleExtra: string[] = [];
+  if (r === 'Admin' || r === 'Technician') {
+    roleExtra.push(...state.maintenanceNotices());
+  }
+  if (r === 'Quality' || r === 'Technician' || r === 'Admin') {
+    roleExtra.push(...state.weeklyCleaningNotices());
+  }
+  return [...roleExtra, ...state.editRequestNotices(), ...extra, ...ROLE_NOTICES[r]];
 }
 
 function countUnreadNotifications(state: DialysisStateService, notices: string[]): number {
@@ -172,6 +179,6 @@ export class NotificationPanelComponent {
   }
 
   formatTime(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 }

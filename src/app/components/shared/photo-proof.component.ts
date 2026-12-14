@@ -1,5 +1,5 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, input, output, signal } from '@angular/core';
-import { BTN_CLS, PRIMARY_CLS, PhotoRecord } from '../../models/dialysis.models';
+import { BTN_CLS, PRIMARY_CLS, PhotoRecord, formatDateTimeDDMMYYYY } from '../../models/dialysis.models';
 import { DialogComponent } from './dialog.component';
 import { IconComponent } from './icon.component';
 
@@ -46,7 +46,7 @@ export class PhotoProofComponent {
   readonly failed = signal(false);
 
   formatDate(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 }
 
@@ -157,15 +157,7 @@ export class LiveCameraComponent implements OnInit, OnDestroy {
           this.frameTime = now.toISOString();
           const font = Math.max(16, Math.round(width / 38));
           const padding = Math.round(font * 0.7);
-          const stamp = now.toLocaleString(undefined, {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-          });
+          const stamp = formatDateTimeDDMMYYYY(now, true);
           context.font = `600 ${font}px sans-serif`;
           const boxWidth = Math.min(width, context.measureText(stamp).width + padding * 2);
           const boxHeight = font + padding * 2;

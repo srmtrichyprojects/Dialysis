@@ -13,6 +13,7 @@ import {
   Status,
   VERIFICATION_SEEDS,
   categoryForPool,
+  formatDateDDMMYYYY,
   releaseAdminMachineLock,
   roleLabel,
 } from './models/dialysis.models';
@@ -55,7 +56,10 @@ import {
   UsersPageComponent,
 } from './components/portals/admin-portal.component';
 import { PatientPagesComponent, PatientPassportComponent } from './components/portals/patient-portal.component';
-import { QualityAnalyticsComponent, QualityPatientProfilesComponent } from './components/portals/quality-portal.component';
+import {
+  QualityAnalyticsComponent,
+  QualityPatientProfilesComponent,
+} from './components/portals/quality-portal.component';
 
 @Component({
   selector: 'app-root',
@@ -410,7 +414,7 @@ import { QualityAnalyticsComponent, QualityPatientProfilesComponent } from './co
             @if (state.role() === 'Admin' && ['Analytics', 'Machine Floor'].includes(state.view())) {
               <app-machine-access-requests [admin]="true" (decide)="onAdminLockDecision($event)" />
             }
-            @if (state.view() === 'Settings') {
+            @if (state.role() === 'Admin' && state.view() === 'Settings') {
               <app-clinical-settings />
             }
 
@@ -661,7 +665,9 @@ import { QualityAnalyticsComponent, QualityPatientProfilesComponent } from './co
               <app-machine-staff-details
                 [machine]="state.selectedMachine()"
                 [canEdit]="state.role() === 'Admin'"
+                [canApproveMaintenance]="state.role() === 'Admin'"
                 (saveStaff)="onUpdateMachineStaff($event)"
+                (approveMaintenance)="state.approveMachineMaintenance(state.selectedMachineId())"
                 (viewLockReason)="state.modal.set('Machine lock reason')"
                 (openHistory)="openSelectedMachineHistory()"
               />
@@ -887,10 +893,28 @@ export class App {
     this.state.showToast('Machine staff assignment updated.');
   }
 
-  onAddMachine(machine: { id: number; bay: string; pool: string; status: Status; asset?: string; serial?: string; model?: string; technician?: string; nurse?: string; pgDoctor?: string; jrDoctor?: string }): void {
+  onAddMachine(machine: {
+    id: number;
+    bay: string;
+    pool: string;
+    status: Status;
+    asset?: string;
+    serial?: string;
+    model?: string;
+    technician?: string;
+    nurse?: string;
+    pgDoctor?: string;
+    jrDoctor?: string;
+    maintenanceLastDate?: string;
+    maintenanceCycle?: string;
+    maintenanceNextDueDate?: string;
+  }): void {
     this.state.storedMachines.update(curr => [...curr, machine]);
     this.state.modal.set('');
-    this.state.addLog('New machine added', `HD-${this.pad(machine.id)} · ${machine.technician || ''}`);
+    this.state.addLog(
+      'New machine added',
+      `HD-${this.pad(machine.id)} · Cycle ${machine.maintenanceCycle || '3 months'} · Next due ${machine.maintenanceNextDueDate ? formatDateDDMMYYYY(machine.maintenanceNextDueDate) : '-'}`
+    );
     this.state.showToast('New machine added to the fleet.');
   }
 

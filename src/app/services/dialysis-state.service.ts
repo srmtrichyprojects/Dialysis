@@ -7,6 +7,7 @@ import {
   CleaningQueryAction,
   CleaningQueryPhoto,
   ClinicalRecord,
+  DEFAULT_WEEKLY_CLEANING_STATE,
   DoctorFormData,
   DoctorHcvChronologyRow,
   DoctorHisLisSnapshot,
@@ -19,6 +20,7 @@ import {
   Log,
   Machine,
   MachineAccessRequest,
+  MaintenanceCycle,
   NurseFormData,
   PATIENT_PROFILES,
   PatientReport,
@@ -37,11 +39,18 @@ import {
   TECHNICIAN_CLINICAL_SEEDS,
   TECHNICIAN_SLOTS,
   VERIFICATION_SEEDS,
+  WeeklyCleaningConfig,
+  WeeklyCleaningRun,
+  WeeklyCleaningState,
+  addMaintenanceCycleToIso,
   categoryForMachine,
   categoryForPool,
   createSessionId,
   defaultMachineStaff,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
   machineCleaner,
+  machineMaintenanceSummary,
   machinePoolName,
   machinePoolText,
   machineStatusLabel,
@@ -136,6 +145,9 @@ export class DialysisStateService {
   readonly queryFocus = signal('');
   readonly users = signal<PortalUser[]>(loadLocal('tsr-users-v1', INITIAL_USERS));
   readonly accessRequests = signal<MachineAccessRequest[]>(loadLocal('tsr-machine-access-requests-v1', []));
+  readonly weeklyCleaning = signal<WeeklyCleaningState>(
+    loadLocal('tsr-weekly-cleaning-v1', DEFAULT_WEEKLY_CLEANING_STATE)
+  );
 
   readonly queryPeople = computed<QueryPerson[]>(() => {
     const active = this.users().filter(u => u.status === 'Active');
@@ -149,16 +161,55 @@ export class DialysisStateService {
 
   readonly machines = computed<Machine[]>(() => {
     const qs = this.queries();
+    const activeWc = this.weeklyCleaning().activeRun;
+    const wcIds = new Set(activeWc?.active ? activeWc.targetMachineIds : []);
     return this.storedMachines().map(machine => {
       const linked = qs.filter(q => q.cleaning?.machineId === machine.id);
+      const isWcLocked = Boolean(machine.wcLocked || wcIds.has(machine.id));
       const status: Status =
-        machine.adminLocked || linked.some(q => q.cleaning?.status === 'Awaiting correction')
+        machine.adminLocked || isWcLocked || linked.some(q => q.cleaning?.status === 'Awaiting correction')
           ? 'HOLD'
           : linked.some(q => q.cleaning?.status === 'Resubmitted')
             ? 'PENDING VERIFICATION'
             : machine.status;
-      return status === machine.status ? machine : { ...machine, status };
+      if (status === machine.status && !isWcLocked) return machine;
+      return {
+        ...machine,
+        status,
+        wcLocked: isWcLocked,
+        cleaningRequired: isWcLocked || machine.cleaningRequired,
+        lockReason: isWcLocked
+          ? activeWc?.reason === 'Scheduled Saturday Evening Lock'
+            ? 'Saturday evening Weekly Cleaning (WC) lock. Locked until completed & Quality verified.'
+            : 'Weekly Cleaning (WC) declared by Quality. Locked until all targeted machines are verified.'
+          : machine.lockReason,
+      };
     });
+  });
+
+  readonly maintenanceDueMachines = computed(() => {
+    const today = this.todayIso();
+    return this.machines()
+      .map(machine => ({ machine, summary: machineMaintenanceSummary(machine, today) }))
+      .filter(item => item.summary.pending);
+  });
+
+  readonly maintenanceNotices = computed<string[]>(() =>
+    this.maintenanceDueMachines().map(
+      ({ machine, summary }) =>
+        `Maintenance Due: HD-${String(machine.id).padStart(2, '0')} (${machine.bay}) — last maintained ${summary.lastDate}, cycle ${summary.cycle}, due ${summary.nextDueDate}. Admin approval required.`
+    )
+  );
+
+  readonly weeklyCleaningNotices = computed<string[]>(() => {
+    const run = this.weeklyCleaning().activeRun;
+    if (!run?.active) return [];
+    const total = run.targetMachineIds.length;
+    const submitted = Object.keys(run.submissions || {}).length;
+    const verified = Object.keys(run.verifications || {}).length;
+    return [
+      `Weekly Cleaning (WC) Active (${run.reason}): ${verified}/${total} Quality verified, ${submitted}/${total} Technician submitted. Machines stay locked until 100% verified.`,
+    ];
   });
 
   readonly holds = computed(() => this.machines().filter(m => m.status === 'HOLD' || m.status === 'PENDING VERIFICATION'));
@@ -302,6 +353,7 @@ export class DialysisStateService {
     effect(() => saveLocal('tsr-machine-access-requests-v1', this.accessRequests()));
     effect(() => saveLocal('tsr-staff-queries-v1', this.queries()));
     effect(() => saveLocal('tsr-patient-reports-1024', this.patientReports()));
+    effect(() => saveLocal('tsr-weekly-cleaning-v1', this.weeklyCleaning()));
 
     effect(() => {
       const snapshot = this.buildBackendPayload();
@@ -321,6 +373,7 @@ export class DialysisStateService {
         }, 1000);
       }
     });
+    this.checkSaturdayEveningAutoLock();
   }
 
   private buildBackendPayload() {
@@ -338,6 +391,7 @@ export class DialysisStateService {
       attention: this.attention(),
       cleared: this.cleared(),
       intakes: this.intakes(),
+      weeklyCleaning: this.weeklyCleaning(),
     };
   }
 
@@ -385,9 +439,20 @@ export class DialysisStateService {
           if (Array.isArray(data.attention)) this.attention.set(data.attention);
           if (Array.isArray(data.cleared)) this.cleared.set(data.cleared);
           if (Array.isArray(data.intakes)) this.intakes.set(data.intakes);
+          if (data.weeklyCleaning && typeof data.weeklyCleaning === 'object') {
+            this.weeklyCleaning.set({
+              ...DEFAULT_WEEKLY_CLEANING_STATE,
+              ...data.weeklyCleaning,
+              config: {
+                ...DEFAULT_WEEKLY_CLEANING_STATE.config,
+                ...(data.weeklyCleaning.config || {}),
+              },
+            });
+          }
         } finally {
           this.hydratingFromBackend = false;
         }
+        this.checkSaturdayEveningAutoLock();
         this.lastSyncedJson = JSON.stringify(this.buildBackendPayload());
       } else {
         const seedPayload = this.buildBackendPayload();
@@ -569,7 +634,12 @@ export class DialysisStateService {
   }
 
   updateMachineStatus(id: number, next: Status): boolean {
-    if (['READY', 'IN-SESSION'].includes(next) && this.machines().find(m => m.id === id)?.adminLocked) {
+    const current = this.machines().find(m => m.id === id);
+    if (['READY', 'IN-SESSION'].includes(next) && current?.wcLocked) {
+      this.showToast('Blocked by Weekly Cleaning (WC). Requires completion & Quality verification for all machines.');
+      return false;
+    }
+    if (['READY', 'IN-SESSION'].includes(next) && current?.adminLocked) {
       this.showToast('Admin lock must be released first.');
       return false;
     }
@@ -1030,7 +1100,7 @@ export class DialysisStateService {
       '';
 
     const externalDisinfectionTime = matchedEv?.submittedAt
-      ? new Date(matchedEv.submittedAt).toLocaleString()
+      ? formatDateTimeDDMMYYYY(matchedEv.submittedAt)
       : seed?.time || '';
 
     const verifierName = verifiedMsg?.authorName || machine.technician || '';
@@ -1039,7 +1109,7 @@ export class DialysisStateService {
       : machine.technician
         ? `${machine.technician} · Auto-fetched`
         : '';
-    const clearanceDateTime = verifiedMsg?.createdAt ? new Date(verifiedMsg.createdAt).toLocaleString() : '';
+    const clearanceDateTime = verifiedMsg?.createdAt ? formatDateTimeDDMMYYYY(verifiedMsg.createdAt) : '';
 
     const previousCleaningLogSummary = [afterUseCleaningLogId, releaseStatus].filter(Boolean).join(' · ');
 
@@ -1455,6 +1525,7 @@ export class DialysisStateService {
     if (
       this.role() !== 'Doctor' ||
       selMachine.adminLocked ||
+      selMachine.wcLocked ||
       this.cleaningUnlockBlocked() ||
       selMachine.status !== 'PENDING VERIFICATION' ||
       this.inspections().length !== 2 ||
@@ -1499,6 +1570,10 @@ export class DialysisStateService {
     const sel = this.selectedMachineId();
     const selMachine = this.selectedMachine();
     if (this.role() !== 'Admin' || selMachine.status !== 'HOLD' || this.cleaningUnlockBlocked()) return;
+    if (selMachine.wcLocked) {
+      this.showToast('Machine is blocked by Weekly Cleaning (WC). Quality verification of all WC machines is required.');
+      return;
+    }
     this.storedMachines.update(curr => curr.map(m => (m.id === sel ? releaseAdminMachineLock(m) : m)));
     this.addLog('Admin machine lock released', `HD-${sel} · ${this.selectedLockReason()}`);
     this.modal.set('');
@@ -1509,12 +1584,310 @@ export class DialysisStateService {
     );
   }
 
+  private todayIso(date = new Date()): string {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  resolveWcTargetMachineIds(config: WeeklyCleaningConfig): number[] {
+    const list = this.storedMachines();
+    if (config.scope === 'Group') {
+      const groupSet = new Set(config.targetGroups || []);
+      return list
+        .filter(m => {
+          const key = categoryForPool(m.pool).key;
+          const label = key === 'pos' ? 'Positive' : key === 'bridge' ? 'Bridge' : 'Negative';
+          return groupSet.has(label);
+        })
+        .map(m => m.id);
+    }
+    if (config.scope === 'Specific') {
+      const idSet = new Set(config.targetMachineIds || []);
+      return list.filter(m => idSet.has(m.id)).map(m => m.id);
+    }
+    return list.map(m => m.id);
+  }
+
+  checkSaturdayEveningAutoLock(now = new Date()): void {
+    const wc = this.weeklyCleaning();
+    if (!wc.config.autoSaturdayEveningLock || wc.activeRun?.active) return;
+    const lockHour = Number.isFinite(wc.config.saturdayLockHour) ? wc.config.saturdayLockHour : 18;
+    const day = now.getDay();
+    let saturdayKey = '';
+    if (day === 6 && now.getHours() >= lockHour) {
+      saturdayKey = this.todayIso(now);
+    } else if (day === 0) {
+      const yesterday = new Date(now);
+      yesterday.setDate(now.getDate() - 1);
+      saturdayKey = this.todayIso(yesterday);
+    }
+    if (!saturdayKey || wc.lastAutoSaturdayDate === saturdayKey) return;
+    const alreadyDoneForSaturday = (wc.historyRuns || []).some(
+      run => run.reason === 'Scheduled Saturday Evening Lock' && run.id.includes(saturdayKey)
+    );
+    if (alreadyDoneForSaturday) return;
+    this.startWeeklyCleaningRun('Scheduled Saturday Evening Lock', 'System Scheduler (SAT-AUTO)', saturdayKey);
+  }
+
+  updateWeeklyCleaningConfig(patch: Partial<WeeklyCleaningConfig>): void {
+    if (this.role() !== 'Quality') return;
+    this.weeklyCleaning.update(curr => ({
+      ...curr,
+      config: { ...curr.config, ...patch },
+    }));
+    this.addLog('Weekly cleaning settings updated', `Scope: ${this.weeklyCleaning().config.scope}`);
+    this.showToast('Weekly cleaning settings saved.');
+  }
+
+  declareWeeklyCleaning(forceAll = false): boolean {
+    if (this.role() !== 'Quality') {
+      this.showToast('Only Quality can declare Weekly Cleaning (WC).');
+      return false;
+    }
+    const wc = this.weeklyCleaning();
+    const targetIds = forceAll ? this.storedMachines().map(m => m.id) : this.resolveWcTargetMachineIds(wc.config);
+    if (!targetIds.length) {
+      this.showToast('Select at least one machine or pool group before declaring Weekly Cleaning.');
+      return false;
+    }
+    this.startWeeklyCleaningRun('Declared by Quality', 'Quality Team (QLT-001)', undefined, targetIds);
+    return true;
+  }
+
+  private startWeeklyCleaningRun(
+    reason: WeeklyCleaningRun['reason'],
+    declaredBy: string,
+    saturdayKey?: string,
+    explicitTargets?: number[]
+  ): void {
+    const wc = this.weeklyCleaning();
+    const targetMachineIds = explicitTargets?.length
+      ? explicitTargets
+      : this.resolveWcTargetMachineIds(wc.config);
+    if (!targetMachineIds.length) return;
+    const targetSet = new Set(targetMachineIds);
+    const today = this.todayIso();
+    const runId = `WC-${saturdayKey || today}-${String(Date.now()).slice(-4)}`;
+
+    this.storedMachines.update(curr =>
+      curr.map(m =>
+        targetSet.has(m.id)
+          ? {
+              ...m,
+              preWcStatus: m.wcLocked ? m.preWcStatus || 'READY' : m.status,
+              wcLocked: true,
+              status: 'HOLD',
+              cleaningRequired: true,
+              lockReason:
+                reason === 'Scheduled Saturday Evening Lock'
+                  ? 'Saturday evening Weekly Cleaning (WC) lock. Locked until completed & Quality verified.'
+                  : 'Weekly Cleaning (WC) declared by Quality. Locked until all targeted machines are verified.',
+            }
+          : m
+      )
+    );
+
+    const run: WeeklyCleaningRun = {
+      id: runId,
+      active: true,
+      reason,
+      declaredBy,
+      declaredAt: formatDateTimeDDMMYYYY(new Date(), true),
+      targetMachineIds,
+      submissions: {},
+      verifications: {},
+    };
+
+    this.weeklyCleaning.update(curr => ({
+      ...curr,
+      activeRun: run,
+      lastAutoSaturdayDate: saturdayKey || curr.lastAutoSaturdayDate,
+    }));
+    this.addLog(`Weekly Cleaning (WC) started (${reason})`, `${targetMachineIds.length} machine(s) blocked (${runId})`);
+    this.showToast(`Weekly Cleaning (WC) active: ${targetMachineIds.length} machine(s) blocked until all are verified.`);
+  }
+
+  submitWeeklyCleaning(machineId: number, notes: string, photo?: string): boolean {
+    if (!['Technician', 'Quality'].includes(this.role() || '')) {
+      this.showToast('Only Technician can submit machine weekly cleaning.');
+      return false;
+    }
+    const wc = this.weeklyCleaning();
+    const run = wc.activeRun;
+    if (!run?.active || !run.targetMachineIds.includes(machineId)) {
+      this.showToast('Machine is not part of an active Weekly Cleaning run.');
+      return false;
+    }
+    const actor = this.role() === 'Technician' ? 'Technician (TECH-001)' : 'Quality Team (QLT-001)';
+    const cleanNotes = notes.trim() || `${wc.config.disinfectantCycle} (${wc.config.contactMinutes} min) completed.`;
+    const nextRun: WeeklyCleaningRun = {
+      ...run,
+      submissions: {
+        ...run.submissions,
+        [machineId]: {
+          machineId,
+          submittedBy: actor,
+          submittedAt: new Date().toLocaleTimeString('en-GB'),
+          cycle: wc.config.disinfectantCycle,
+          notes: cleanNotes,
+          photo,
+        },
+      },
+    };
+    this.weeklyCleaning.update(curr => ({ ...curr, activeRun: nextRun }));
+    this.addLog('Weekly cleaning submitted', `HD-${String(machineId).padStart(2, '0')} · ${run.id}`);
+    this.showToast(`Weekly cleaning submitted for HD-${String(machineId).padStart(2, '0')}. Awaiting Quality verification.`);
+    return true;
+  }
+
+  verifyWeeklyCleaningMachine(machineId: number): boolean {
+    if (this.role() !== 'Quality') {
+      this.showToast('Only Quality can verify Weekly Cleaning (WC).');
+      return false;
+    }
+    const run = this.weeklyCleaning().activeRun;
+    if (!run?.active || !run.targetMachineIds.includes(machineId)) return false;
+    if (!run.submissions[machineId]) {
+      this.showToast(`Technician weekly cleaning submission required first for HD-${String(machineId).padStart(2, '0')}.`);
+      return false;
+    }
+
+    const updatedVerifications = {
+      ...run.verifications,
+      [machineId]: {
+        machineId,
+        verifiedBy: 'Quality Inspector (QLT-001)',
+        verifiedAt: new Date().toLocaleTimeString('en-GB'),
+      },
+    };
+    const verifiedCount = run.targetMachineIds.filter(id => Boolean(updatedVerifications[id])).length;
+    const totalCount = run.targetMachineIds.length;
+    const allVerified = verifiedCount === totalCount;
+
+    if (!allVerified) {
+      this.weeklyCleaning.update(curr => ({
+        ...curr,
+        activeRun: { ...run, verifications: updatedVerifications },
+      }));
+      this.addLog(
+        'Weekly cleaning machine verified by Quality',
+        `HD-${String(machineId).padStart(2, '0')} (${verifiedCount}/${totalCount})`
+      );
+      this.showToast(
+        `HD-${String(machineId).padStart(2, '0')} WC verified (${verifiedCount}/${totalCount}). Machines remain locked until all ${totalCount} are verified.`
+      );
+      return true;
+    }
+
+    const finishedRun: WeeklyCleaningRun = {
+      ...run,
+      active: false,
+      completedAt: formatDateTimeDDMMYYYY(new Date(), true),
+      verifications: updatedVerifications,
+    };
+    const targetSet = new Set(run.targetMachineIds);
+
+    this.storedMachines.update(curr =>
+      curr.map(m =>
+        targetSet.has(m.id)
+          ? {
+              ...m,
+              wcLocked: false,
+              cleaningRequired: false,
+              lockReason: m.adminLocked ? m.lockReason : undefined,
+              status: m.adminLocked
+                ? 'HOLD'
+                : m.preWcStatus && m.preWcStatus !== 'HOLD' && m.preWcStatus !== 'PENDING VERIFICATION'
+                  ? m.preWcStatus
+                  : 'READY',
+              preWcStatus: undefined,
+            }
+          : m
+      )
+    );
+    this.weeklyCleaning.update(curr => ({
+      ...curr,
+      activeRun: null,
+      historyRuns: [finishedRun, ...(curr.historyRuns || [])].slice(0, 20),
+    }));
+    this.addLog('Weekly Cleaning (WC) completed & unlocked', `${run.id} · All ${totalCount} machines verified by Quality`);
+    this.showToast(`All ${totalCount} machines WC verified by Quality. Fleet unlocked and READY!`);
+    return true;
+  }
+
+  approveMachineMaintenance(machineId: number, notes?: string): boolean {
+    if (this.role() !== 'Admin') {
+      this.showToast('Only Admin can approve machine maintenance.');
+      return false;
+    }
+    const today = this.todayIso();
+    const target = this.storedMachines().find(m => m.id === machineId);
+    if (!target) return false;
+    const summary = machineMaintenanceSummary(target, today);
+    const cycle = target.maintenanceCycle || summary.cycle;
+    const nextDueDate = addMaintenanceCycleToIso(today, cycle);
+    const cleanNotes = notes?.trim() || 'Scheduled preventive maintenance completed & approved by Admin.';
+
+    this.storedMachines.update(curr =>
+      curr.map(m =>
+        m.id === machineId
+          ? {
+              ...m,
+              maintenanceLastDate: today,
+              maintenanceCycle: cycle,
+              maintenanceNextDueDate: nextDueDate,
+              maintenanceApprovedBy: 'Admin (ADM-001)',
+              maintenanceApprovedAt: formatDateTimeDDMMYYYY(new Date(), false),
+              maintenanceNotes: cleanNotes,
+              status: m.status === 'MAINTENANCE' && !m.adminLocked && !m.wcLocked ? 'READY' : m.status,
+            }
+          : m
+      )
+    );
+    this.addLog(
+      'Machine maintenance approved by Admin',
+      `HD-${String(machineId).padStart(2, '0')} · Next due ${formatDateDDMMYYYY(nextDueDate)}`
+    );
+    this.showToast(`Maintenance approved for HD-${String(machineId).padStart(2, '0')}. Next due ${formatDateDDMMYYYY(nextDueDate)}.`);
+    return true;
+  }
+
+  addMachine(machine: {
+    id: number;
+    bay: string;
+    pool: string;
+    status: Status;
+    maintenanceLastDate?: string;
+    maintenanceCycle?: MaintenanceCycle;
+  }): void {
+    const today = this.todayIso();
+    const lastDate = machine.maintenanceLastDate || today;
+    const cycle = machine.maintenanceCycle || '3 months';
+    const nextDueDate = addMaintenanceCycleToIso(lastDate, cycle);
+    const staff = defaultMachineStaff(machine.id);
+    const newMachine: Machine = {
+      id: machine.id,
+      bay: machine.bay,
+      pool: machine.pool,
+      status: machine.status,
+      maintenanceLastDate: lastDate,
+      maintenanceCycle: cycle,
+      maintenanceNextDueDate: nextDueDate,
+      ...staff,
+    };
+    this.storedMachines.update(curr => [...curr, newMachine]);
+    this.addLog(
+      'Machine created',
+      `HD-${String(machine.id).padStart(2, '0')} (${machine.bay}) · Maint. cycle ${cycle}, due ${formatDateDDMMYYYY(nextDueDate)}`
+    );
+    this.showToast(`Machine HD-${String(machine.id).padStart(2, '0')} added. Next maintenance due ${formatDateDDMMYYYY(nextDueDate)}.`);
+  }
+
   exportLogs(): void {
     downloadBrandedExcel({
       filename: 'dialysis-activity-logs.xlsx',
       sheetName: 'Activity Logs',
       title: 'DIALYSIS SAFETY CHAIN - SYSTEM ACTIVITY & AUDIT LOGS',
-      subtitle: `Generated: ${new Date().toLocaleString()} | Entries: ${this.logs().length}`,
+      subtitle: `Generated: ${formatDateTimeDDMMYYYY(new Date(), true)} | Entries: ${this.logs().length}`,
       headers: ['Timestamp', 'User / Employee ID', 'Action', 'Details'],
       rows: this.logs().map(l => [l.time, l.user, machineStatusText(l.action), machineStatusText(l.detail)]),
     });

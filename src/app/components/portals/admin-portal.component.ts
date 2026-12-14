@@ -10,6 +10,7 @@ import {
   INPUT_CLS,
   JR_DOCTOR_OPTIONS,
   MACHINE_GROUP_NAMES,
+  MAINTENANCE_CYCLES,
   Machine,
   NURSE_STAFF_OPTIONS,
   PANEL_CLS,
@@ -21,10 +22,18 @@ import {
   SOPConfig,
   Status,
   TECHNICIAN_OPTIONS,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   TONES,
   WorkHistoryRecord,
+  addMaintenanceCycleToIso,
   categoryForPool,
   defaultMachineStaff,
+  formatDateDDMMYYYY,
+  formatDateTimeDDMMYYYY,
+  localDateKey,
+  machineMaintenanceSummary,
   machinePoolName,
   machineStatusGroup,
   machineStatusLabel,
@@ -45,10 +54,7 @@ import { MachineHistoryLandingComponent } from './machine-history-landing.compon
   template: `
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 class="text-lg font-semibold">Unit performance</h2>
-          <p class="mt-1 text-sm text-slate-600">Fleet distribution, pool capacity, and treatment readiness.</p>
-        </div>
+        <h2 class="text-lg font-semibold">Unit performance</h2>
         <label class="flex items-center gap-3 text-sm text-slate-600">
           Reporting pool
           <select
@@ -173,6 +179,9 @@ export class OverviewChartsComponent {
   readonly state = inject(DialysisStateService);
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly scope = signal('All pools');
 
@@ -305,11 +314,11 @@ export class OverviewChartsComponent {
           <article
             tabindex="0"
             [attr.aria-label]="'Select HD-' + m.id + ' machine tile'"
-            (click)="selectTile(m.id)"
-            (keydown.enter)="selectTile(m.id)"
+            (click)="openStaffDetails(m.id)"
+            (keydown.enter)="openStaffDetails(m.id)"
             [class]="
               'min-w-0 cursor-pointer rounded-2xl border bg-white p-4 shadow-sm transition-all duration-200 hover:border-[#cdb2bd] hover:shadow-surface ' +
-              (activeTileId() === m.id ? 'border-[#6B1D2F] ring-1 ring-[#6B1D2F]' : 'border-[#e7e1e6]')
+              (activeTileId() === m.id ? 'border-[#6B1D2F]! ring-1 ring-[#6B1D2F]' : 'border-[#e7e1e6]')
             "
           >
             <div class="mb-4 flex items-center justify-between gap-2">
@@ -336,7 +345,24 @@ export class OverviewChartsComponent {
             <h3 class="font-semibold">HD-{{ pad(m.id) }}-6TRV</h3>
             <p class="mt-1 text-sm font-medium text-slate-700">{{ poolShort(m.pool) }}</p>
             <p class="mb-3 mt-1 text-sm text-slate-600">Bay {{ m.bay }}{{ m.id === 19 ? ' · Strict isolation' : '' }}</p>
-            <app-badge [status]="m.status" />
+            <div class="flex min-h-8 flex-wrap items-center gap-1.5">
+              <app-badge [status]="m.status" />
+              @if (maintenanceSummary(m).pending) {
+                <span
+                  [title]="'Maintenance due since ' + maintenanceSummary(m).nextDueDate"
+                  class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1.5 text-xs font-semibold text-amber-900 shadow-[0_1px_2px_rgba(30,20,25,0.03)]"
+                >
+                  <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current"></span>
+                  Maintenance Due
+                </span>
+              }
+              @if (m.wcLocked) {
+                <span class="inline-flex items-center gap-1.5 rounded-full border border-[#e6cdd5] bg-[#f7edf0] px-2.5 py-1.5 text-xs font-semibold text-[#6B1D2F] shadow-[0_1px_2px_rgba(30,20,25,0.03)]">
+                  <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current"></span>
+                  WC Lock
+                </span>
+              }
+            </div>
             <p class="mt-4 min-h-5 text-xs text-slate-600">{{ machineSubtitle(m) }}</p>
             <p class="mt-1.5 truncate text-xs text-slate-500">
               {{ m.technician || defaultStaff(m.id).technician }} · {{ m.nurse || defaultStaff(m.id).nurse }}
@@ -402,6 +428,9 @@ export class MachineFloorComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly groupNames = MACHINE_GROUP_NAMES;
   readonly poolTabs = ['All', ...MACHINE_GROUP_NAMES];
   readonly statuses = ['All', 'READY', 'IN-SESSION', 'HOLD', 'PENDING VERIFICATION', 'MAINTENANCE'];
@@ -479,6 +508,10 @@ export class MachineFloorComponent {
 
   defaultStaff(id: number) {
     return defaultMachineStaff(id);
+  }
+
+  maintenanceSummary(m: Machine) {
+    return machineMaintenanceSummary(m, localDateKey(new Date()));
   }
 
   selectTile(id: number): void {
@@ -638,10 +671,7 @@ export class MachineHistoryComponent {
 
       <!-- Staff Section Header -->
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h4 class="text-base font-semibold text-slate-900">Assigned Clinical Staff</h4>
-          <p class="mt-0.5 text-xs text-slate-600">Prefixed care team responsible for this machine</p>
-        </div>
+        <h4 class="text-base font-semibold text-slate-900">Assigned Clinical Staff</h4>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" [class]="btnCls" (click)="openHistory.emit()">
             <app-icon name="clock" className="h-4 w-4" />
@@ -726,15 +756,77 @@ export class MachineHistoryComponent {
           </button>
         </div>
       }
+
+      <section class="rounded-2xl border border-[#e7e1e6] bg-[#fcf9fb] p-4 md:p-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <h4 class="text-base font-semibold text-slate-900">Preventive Maintenance</h4>
+            @if (maintenance().pending) {
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900 shadow-[0_1px_2px_rgba(30,20,25,0.03)]">
+                <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current"></span>
+                Maintenance Pending{{ maintenance().daysOverdue > 0 ? ' · ' + maintenance().daysOverdue + 'd overdue' : ' · Due Today' }}
+              </span>
+            } @else {
+              <span class="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800 shadow-[0_1px_2px_rgba(30,20,25,0.03)]">
+                <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current"></span>
+                Up to Date
+              </span>
+            }
+          </div>
+
+          @if (canApproveMaintenance()) {
+            <button
+              type="button"
+              (click)="approveMaintenance.emit()"
+              [class]="(maintenance().pending ? primaryCls : btnCls) + ' h-9! px-3.5! text-xs! shrink-0'"
+            >
+              <app-icon name="check" className="h-4 w-4" />
+              {{ maintenance().pending ? 'Approve Maintenance Done' : 'Log Maintenance Service' }}
+            </button>
+          } @else if (maintenance().pending) {
+            <span class="text-xs font-medium text-slate-600">
+              Admin approval required to clear status
+            </span>
+          }
+        </div>
+
+        <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-xl border border-slate-200 bg-white p-3">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Last Maintenance</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">{{ maintenance().lastDate }}</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-white p-3">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Cycle Duration</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">Every {{ maintenance().cycle }}</p>
+          </div>
+          <div
+            [class]="
+              'rounded-xl border p-3 ' +
+              (maintenance().pending ? 'border-amber-200 bg-amber-50/50' : 'border-slate-200 bg-white')
+            "
+          >
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Next Service Due</p>
+            <p class="mt-1 text-sm font-semibold text-slate-900">{{ maintenance().nextDueDate }}</p>
+          </div>
+          <div class="rounded-xl border border-slate-200 bg-white p-3">
+            <p class="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Approved By</p>
+            <p class="mt-1 truncate text-sm font-semibold text-slate-900">{{ machine().maintenanceApprovedBy || 'Commissioned' }}</p>
+          </div>
+        </div>
+      </section>
     </div>
   `,
 })
 export class MachineStaffDetailsComponent {
   readonly machine = input.required<Machine>();
   readonly canEdit = input<boolean>(true);
+  readonly canApproveMaintenance = input<boolean>(false);
   readonly saveStaff = output<{ technician: string; nurse: string; pgDoctor: string; jrDoctor: string }>();
   readonly viewLockReason = output<void>();
   readonly openHistory = output<void>();
+  readonly approveMaintenance = output<void>();
+
+  readonly maintenance = computed(() => machineMaintenanceSummary(this.machine(), localDateKey(new Date())));
 
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
@@ -848,8 +940,41 @@ export class MachineStaffDetailsComponent {
       </div>
 
       <section class="rounded-2xl border border-[#ead8e0] bg-[#fcf9fb] p-4">
+        <h3 class="text-sm font-semibold text-[#6B1D2F]">Preventive Maintenance Schedule</h3>
+        <div class="mt-3 grid gap-3 sm:grid-cols-2">
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            Last Maintenance / Cleaning Date *
+            <input
+              required
+              type="date"
+              name="maintenanceLastDate"
+              [ngModel]="maintenanceLastDate()"
+              (ngModelChange)="maintenanceLastDate.set($event)"
+              [class]="inputCls"
+            />
+          </label>
+          <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
+            Maintenance Cycle Duration *
+            <select
+              required
+              name="maintenanceCycle"
+              [ngModel]="maintenanceCycle()"
+              (ngModelChange)="maintenanceCycle.set($event)"
+              [class]="inputCls"
+            >
+              @for (c of cycleOptions; track c) {
+                <option [value]="c">Every {{ c }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <p class="mt-2 text-xs text-slate-600">
+          Next Scheduled Maintenance Due: <strong class="text-[#6B1D2F]">{{ nextMaintenanceDue() }}</strong>
+        </p>
+      </section>
+
+      <section class="rounded-2xl border border-[#ead8e0] bg-[#fcf9fb] p-4">
         <h3 class="text-sm font-semibold text-[#6B1D2F]">Assigned Clinical Staff</h3>
-        <p class="mt-0.5 text-xs text-slate-600">Select the prefixed staff assigned to this machine.</p>
         <div class="mt-3 grid gap-3 sm:grid-cols-2">
           <label class="grid min-w-0 gap-1.5 text-sm font-medium text-slate-700">
             Technician *
@@ -904,11 +1029,17 @@ export class AddMachineComponent {
   readonly pgOptions = PG_DOCTOR_OPTIONS;
   readonly jrOptions = JR_DOCTOR_OPTIONS;
   readonly poolKeys = ['Negative', 'HCV', 'HBV', 'Bridging', 'Screening'];
+  readonly cycleOptions = MAINTENANCE_CYCLES;
 
   readonly asset = signal('');
   readonly serial = signal('');
   readonly model = signal('');
   readonly bay = signal('');
+  readonly maintenanceLastDate = signal(localDateKey(new Date()));
+  readonly maintenanceCycle = signal<string>('3 months');
+  readonly nextMaintenanceDue = computed(() =>
+    formatDateDDMMYYYY(addMaintenanceCycleToIso(this.maintenanceLastDate() || localDateKey(new Date()), this.maintenanceCycle()))
+  );
   readonly technician = signal(TECHNICIAN_OPTIONS[0]);
   readonly nurse = signal(NURSE_STAFF_OPTIONS[0]);
   readonly pgDoctor = signal(PG_DOCTOR_OPTIONS[0]);
@@ -921,6 +1052,8 @@ export class AddMachineComponent {
   }
 
   submit(): void {
+    const lastDate = this.maintenanceLastDate() || localDateKey(new Date());
+    const cycle = this.maintenanceCycle() || '3 months';
     this.save.emit({
       id: this.nextId(),
       asset: this.asset().trim(),
@@ -933,6 +1066,9 @@ export class AddMachineComponent {
       nurse: this.nurse(),
       pgDoctor: this.pgDoctor(),
       jrDoctor: this.jrDoctor(),
+      maintenanceLastDate: lastDate,
+      maintenanceCycle: cycle,
+      maintenanceNextDueDate: addMaintenanceCycleToIso(lastDate, cycle),
     });
   }
 }
@@ -1063,6 +1199,9 @@ export class UsersPageComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly roles = ROLES;
   readonly tones = TONES;
 
@@ -1437,9 +1576,7 @@ export class UsersPageComponent {
           <div class="flex flex-wrap items-center justify-between gap-3 p-4">
             <div>
               <h2 class="font-semibold">Recent audit activity</h2>
-              <p class="mt-1 text-sm text-slate-600">
-                {{ visible().length }} records · Select a reference hyperlink to view work history
-              </p>
+              <p class="mt-1 text-sm text-slate-600">{{ visible().length }} records</p>
             </div>
             <div class="flex flex-wrap gap-3">
               <input
@@ -1530,6 +1667,9 @@ export class AuditWorkHistoryComponent {
   readonly btnCls = BTN_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly selected = signal<WorkHistoryRecord | null>(null);
   readonly statusFilter = signal('All statuses');
@@ -1581,16 +1721,7 @@ export class AuditWorkHistoryComponent {
   });
 
   stamp(at?: string): string {
-    return at
-      ? new Date(at).toLocaleString(undefined, {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        })
-      : 'Not recorded';
+    return at ? formatDateTimeDDMMYYYY(at, true) : 'Not recorded';
   }
 
   pillClass(value: string, priority: boolean): string {
@@ -1695,9 +1826,6 @@ export class AuditWorkHistoryComponent {
             }
           </select>
         </label>
-        <p class="mt-3 text-sm text-slate-600">
-          Machine-specific values are stored separately from defaults in this browser. This does not program physical machines.
-        </p>
       </section>
 
       <form class="mx-auto max-w-4xl space-y-4" (ngSubmit)="saveSop()">
@@ -1755,12 +1883,12 @@ export class AuditWorkHistoryComponent {
           <h3 class="font-semibold">Weekly Deep-Clean Campaign SOP</h3>
           <div>
             <p class="mb-2 text-sm font-medium text-slate-700">Campaign Duration Window</p>
-            <div class="inline-flex gap-1 rounded-lg bg-slate-100 p-1">
+            <div [class]="toggleGroupCls">
               @for (hours of [12, 16]; track hours) {
                 <button
                   type="button"
                   [attr.aria-pressed]="config().duration === hours"
-                  [class]="btnCls + ' ' + (config().duration === hours ? 'border-[#6B1D2F] bg-[#6B1D2F]! text-white' : 'border-transparent bg-transparent')"
+                  [class]="config().duration === hours ? toggleActiveCls : toggleIdleCls"
                   (click)="patchConfig({ duration: hours })"
                 >
                   {{ hours }} Hours
@@ -1768,27 +1896,36 @@ export class AuditWorkHistoryComponent {
               }
             </div>
           </div>
-          <label class="flex min-h-16 cursor-pointer items-center justify-between gap-4 rounded-lg border border-slate-200 p-4">
-            <span>
-              <span class="block text-sm font-semibold">Independent Verifier Policy</span>
-              <span class="mt-1 block text-sm text-slate-600">Enforce distinct verifier (no self-policing)</span>
-            </span>
-            <input
-              type="checkbox"
+          <div class="flex min-h-16 items-center justify-between gap-4 rounded-xl border border-slate-200 p-4">
+            <div>
+              <span class="block text-sm font-semibold text-slate-900">Independent Verifier Policy</span>
+              <span class="mt-0.5 block text-sm text-slate-600">Enforce distinct verifier (no self-policing)</span>
+            </div>
+            <button
+              type="button"
               role="switch"
+              [attr.aria-checked]="config().distinct"
               aria-label="Independent Verifier Policy"
-              [ngModel]="config().distinct"
-              name="distinct"
-              (ngModelChange)="patchConfig({ distinct: $event })"
-              class="h-5 w-5 accent-[#6B1D2F]"
-            />
-          </label>
+              (click)="patchConfig({ distinct: !config().distinct })"
+              [class]="
+                'relative inline-flex h-7 w-12 shrink-0 cursor-pointer items-center rounded-full border transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#6B1D2F] focus-visible:ring-offset-2 ' +
+                (config().distinct ? 'border-[#6B1D2F] bg-[#6B1D2F]' : 'border-slate-300 bg-slate-200')
+              "
+            >
+              <span
+                [class]="
+                  'inline-block h-5 w-5 rounded-full bg-white shadow-xs transition-transform duration-200 ' +
+                  (config().distinct ? 'translate-x-6' : 'translate-x-0.5')
+                "
+              ></span>
+            </button>
+          </div>
         </section>
 
-        <div class="flex flex-wrap items-center justify-between gap-3">
-          <p role="status" class="text-sm text-slate-600">
-            {{ saved() ? 'Configuration saved locally.' : 'Changes apply to this local workstation.' }}
-          </p>
+        <div class="flex flex-wrap items-center justify-end gap-3">
+          @if (saved()) {
+            <p role="status" class="mr-auto text-sm font-medium text-emerald-700">Configuration saved.</p>
+          }
           <button [class]="primaryCls">
             <app-icon name="check" />
             Save Clinical SOP Configuration
@@ -1804,6 +1941,9 @@ export class ClinicalSettingsComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly machine = signal('all');
   readonly saved = signal(false);

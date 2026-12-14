@@ -142,6 +142,14 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
             adminLocked = m.AdminLocked,
             lockReason = m.LockReason,
             cleaningRequired = m.CleaningRequired,
+            maintenanceLastDate = m.MaintenanceLastDate,
+            maintenanceCycle = m.MaintenanceCycle,
+            maintenanceNextDueDate = m.MaintenanceNextDueDate,
+            maintenanceApprovedBy = m.MaintenanceApprovedBy,
+            maintenanceApprovedAt = m.MaintenanceApprovedAt,
+            maintenanceNotes = m.MaintenanceNotes,
+            wcLocked = m.WcLocked,
+            preWcStatus = m.PreWcStatus,
         }).ToListAsync();
 
         var bookings = await db.Bookings.OrderByDescending(b => b.Date).Select(b => new
@@ -209,6 +217,9 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         var intakes = blobs.TryGetValue("intakes", out var intJson)
             ? JsonSerializer.Deserialize<string[]>(intJson) ?? []
             : [];
+        JsonElement? weeklyCleaning = blobs.TryGetValue("weekly_cleaning", out var wcJson)
+            ? JsonSerializer.Deserialize<JsonElement>(wcJson)
+            : null;
 
         return Ok(new
         {
@@ -225,6 +236,7 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
             attention,
             cleared,
             intakes,
+            weeklyCleaning,
         });
     }
 
@@ -242,6 +254,7 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         public List<JsonElement>? Attention { get; set; }
         public List<string>? Cleared { get; set; }
         public List<string>? Intakes { get; set; }
+        public JsonElement? WeeklyCleaning { get; set; }
     }
 
     [HttpPost("bootstrap/seed")]
@@ -434,6 +447,14 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
                     AdminLocked = BoolVal(el, "adminLocked"),
                     LockReason = StrOrNull(el, "lockReason"),
                     CleaningRequired = BoolVal(el, "cleaningRequired"),
+                    MaintenanceLastDate = StrOrNull(el, "maintenanceLastDate"),
+                    MaintenanceCycle = StrOrNull(el, "maintenanceCycle"),
+                    MaintenanceNextDueDate = StrOrNull(el, "maintenanceNextDueDate"),
+                    MaintenanceApprovedBy = StrOrNull(el, "maintenanceApprovedBy"),
+                    MaintenanceApprovedAt = StrOrNull(el, "maintenanceApprovedAt"),
+                    MaintenanceNotes = StrOrNull(el, "maintenanceNotes"),
+                    WcLocked = BoolVal(el, "wcLocked"),
+                    PreWcStatus = StrOrNull(el, "preWcStatus"),
                     UpdatedAt = DateTime.UtcNow,
                 };
                 if (existingMap.TryGetValue(id, out var curr))
@@ -631,6 +652,10 @@ public class DialysisController(DialysisDbContext db) : ControllerBase
         if (payload.Intakes is { } intakes)
         {
             await UpsertBlobAsync("intakes", JsonSerializer.Serialize(intakes));
+        }
+        if (payload.WeeklyCleaning is { } wc && wc.ValueKind is not JsonValueKind.Null and not JsonValueKind.Undefined)
+        {
+            await UpsertBlobAsync("weekly_cleaning", wc.GetRawText());
         }
 
         await db.SaveChangesAsync();

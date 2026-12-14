@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import {
   Booking,
   BTN_CLS,
+  formatDateTimeDDMMYYYY,
   ClinicalRecord,
   GREEN_CLS,
   INPUT_CLS,
@@ -1276,7 +1277,7 @@ export class TechnicianPatientFormComponent {
   }
 
   formatTime(iso: string): string {
-    return new Date(iso).toLocaleString();
+    return formatDateTimeDDMMYYYY(iso);
   }
 
   onUhidChange(nextUhid: string): void {

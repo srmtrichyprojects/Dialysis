@@ -24,6 +24,10 @@ import {
   submittedClinicalReports,
   validDemographics,
   validVitals,
+  formatDateDDMMYYYY,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
 } from '../../models/dialysis.models';
 import { DialysisStateService } from '../../services/dialysis-state.service';
 import { ClinicalStatusComponent } from '../shared/badge.component';
@@ -38,17 +42,14 @@ import { ClinicalPatientDetailComponent } from './clinical-patient-detail.compon
   imports: [FormsModule, IconComponent, CleanSchedulingCalendarComponent, CaseSheetA1A2FieldsComponent],
   template: `
     <div class="space-y-5">
-      <div role="tablist" aria-label="Booking pathway" class="flex gap-2 overflow-x-auto rounded-lg bg-slate-100 p-1">
+      <div role="tablist" aria-label="Booking pathway" [class]="toggleGroupCls + ' flex! h-11! w-full!'">
         @for (item of pathways; track item.key) {
           <button
             type="button"
             role="tab"
             [attr.aria-selected]="pathway() === item.key"
             (click)="switchPathway(item.key)"
-            [class]="
-              'min-h-11 flex-1 whitespace-nowrap rounded-lg px-3 text-sm font-semibold focus-visible:ring-2 focus-visible:ring-[#6B1D2F] cursor-pointer ' +
-              (pathway() === item.key ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')
-            "
+            [class]="(pathway() === item.key ? toggleActiveCls : toggleIdleCls) + ' flex-1 text-sm!'"
           >
             {{ item.label }}
           </button>
@@ -179,6 +180,9 @@ export class ClinicalIntakeComponent {
   readonly primaryCls = PRIMARY_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly pathways: { key: 'OPD' | 'IP' | 'Emergency'; label: string }[] = [
     { key: 'OPD', label: 'Outpatient (OPD)' },
@@ -412,7 +416,7 @@ export class ClinicalIntakeComponent {
         screening: {},
         screeningReviewed: false,
         note: 'Emergency booking: no screening required. Allocated to Isolation Group S.',
-        schedule: `${new Date(`${s.date}T00:00:00`).toLocaleDateString('en-GB')} · ${shiftObj.range} · HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${pool}`,
+        schedule: `${formatDateDDMMYYYY(s.date)} · ${shiftObj.range} · HD-${String(machine.id).padStart(2, '0')} · Bay ${machine.bay} · ${pool}`,
       },
       booking,
     });
@@ -722,6 +726,9 @@ export class ClinicalWorklistComponent {
   readonly btnCls = BTN_CLS;
   readonly primaryCls = PRIMARY_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly doctorHeaders = [
     'PATIENT NAME AND ID',
     'AGE / SEX',
@@ -868,6 +875,9 @@ export class NurseAllPatientsComponent {
   readonly selectedId = signal('');
 
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly inputCls = INPUT_CLS;
 
   readonly summaries = [
@@ -980,6 +990,9 @@ export class NursePatientQueueComponent {
   readonly selectedId = signal('');
 
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly inputCls = INPUT_CLS;
 
   readonly selectedPatient = computed(() => this.state.clinicalRecords().find(p => p.id === this.selectedId()));

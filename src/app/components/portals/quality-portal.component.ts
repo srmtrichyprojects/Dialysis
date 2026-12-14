@@ -10,6 +10,9 @@ import {
   PANEL_CLS,
   ShiftCode,
   Status,
+  TOGGLE_BTN_ACTIVE_CLS,
+  TOGGLE_BTN_IDLE_CLS,
+  TOGGLE_GROUP_CLS,
   machinePoolName,
   machineStatusGroup,
 } from '../../models/dialysis.models';
@@ -78,12 +81,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
       <!-- Interactive Filter Toolbar -->
       <section [class]="panelCls + ' p-4 md:p-5'">
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 class="text-base font-semibold text-slate-900">Quality &amp; Isolation Utilization Analytics</h2>
-            <p class="mt-0.5 text-xs text-slate-600">
-              Click any chart slice, bar, or filter below to drill down across Positive, Negative, and Bridge pools.
-            </p>
-          </div>
+          <h2 class="text-base font-semibold text-slate-900">Quality &amp; Isolation Utilization Analytics</h2>
           @if (hasActiveFilter()) {
             <button type="button" [class]="btnCls + ' min-h-9 px-3 text-xs'" (click)="resetFilters()">
               <app-icon name="close" className="h-3.5 w-3.5" />Reset filters
@@ -177,22 +175,19 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
         <!-- Pie Chart 1: Positive / Negative / Bridge -->
         <section [class]="panelCls + ' p-5'">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="font-semibold text-slate-900">Isolation Pool Share (Pie Chart)</h3>
-              <p class="mt-0.5 text-xs text-slate-600">Positive vs Negative vs Bridge · Click slice to filter</p>
-            </div>
-            <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+            <h3 class="font-semibold text-slate-900">Isolation Pool Share</h3>
+            <div [class]="toggleGroupCls + ' h-9!'">
               <button
                 type="button"
                 (click)="poolMetric.set('machines')"
-                [class]="'rounded-lg px-2.5 py-1 cursor-pointer ' + (poolMetric() === 'machines' ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')"
+                [class]="poolMetric() === 'machines' ? toggleActiveCls : toggleIdleCls"
               >
                 Machines
               </button>
               <button
                 type="button"
                 (click)="poolMetric.set('patients')"
-                [class]="'rounded-lg px-2.5 py-1 cursor-pointer ' + (poolMetric() === 'patients' ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')"
+                [class]="poolMetric() === 'patients' ? toggleActiveCls : toggleIdleCls"
               >
                 Patients
               </button>
@@ -262,12 +257,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
         <!-- Pie Chart 2: Machine Status Distribution -->
         <section [class]="panelCls + ' p-5'">
           <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="font-semibold text-slate-900">Machine Status Distribution (Pie Chart)</h3>
-              <p class="mt-0.5 text-xs text-slate-600">
-                {{ poolFilter() === 'All' ? 'All pools' : poolFilter() + ' pool' }} · Click slice to filter status
-              </p>
-            </div>
+            <h3 class="font-semibold text-slate-900">Machine Status Distribution</h3>
             <span class="rounded-full bg-[#f7edf0] px-2.5 py-1 text-xs font-semibold text-[#6B1D2F]">
               {{ poolScopedMachines().length }} units
             </span>
@@ -339,24 +329,19 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
         <!-- Bar Chart 1: Utilization & Status by Pool -->
         <section [class]="panelCls + ' p-5'">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 class="font-semibold text-slate-900">Machine Utilization by Pool (Bar Chart)</h3>
-              <p class="mt-0.5 text-xs text-slate-600">
-                {{ barMode() === 'stacked' ? 'Click any bar or segment to filter' : 'Active + Ready % vs In-Session % per pool' }}
-              </p>
-            </div>
-            <div class="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-1 text-xs font-semibold">
+            <h3 class="font-semibold text-slate-900">Machine Utilization by Pool</h3>
+            <div [class]="toggleGroupCls + ' h-9!'">
               <button
                 type="button"
                 (click)="barMode.set('stacked')"
-                [class]="'rounded-lg px-2.5 py-1 cursor-pointer ' + (barMode() === 'stacked' ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')"
+                [class]="barMode() === 'stacked' ? toggleActiveCls : toggleIdleCls"
               >
                 Status Bars
               </button>
               <button
                 type="button"
                 (click)="barMode.set('utilization')"
-                [class]="'rounded-lg px-2.5 py-1 cursor-pointer ' + (barMode() === 'utilization' ? 'bg-[#6B1D2F] text-white' : 'text-slate-700')"
+                [class]="barMode() === 'utilization' ? toggleActiveCls : toggleIdleCls"
               >
                 Utilization %
               </button>
@@ -428,10 +413,7 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
         <!-- Bar Chart 2: Shift Booking Load by Pool -->
         <section [class]="panelCls + ' p-5'">
           <div class="flex items-center justify-between gap-2">
-            <div>
-              <h3 class="font-semibold text-slate-900">Shift Utilization by Pool (Bar Chart)</h3>
-              <p class="mt-0.5 text-xs text-slate-600">Confirmed &amp; completed sessions per shift · Click shift to filter</p>
-            </div>
+            <h3 class="font-semibold text-slate-900">Shift Utilization</h3>
             <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700">
               {{ totalBookingsInPoolScope() }} bookings
             </span>
@@ -466,16 +448,13 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
             }
           </div>
 
-          <div class="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <div class="flex flex-wrap gap-3">
-              @for (pool of poolNames; track pool) {
-                <span class="flex items-center gap-1.5">
-                  <span class="h-2.5 w-2.5 rounded-full" [style.background]="poolColors[pool]"></span>
-                  {{ pool }}
-                </span>
-              }
-            </div>
-            <span>Click a shift column to filter</span>
+          <div class="mt-4 flex flex-wrap gap-3 text-xs text-slate-600">
+            @for (pool of poolNames; track pool) {
+              <span class="flex items-center gap-1.5">
+                <span class="h-2.5 w-2.5 rounded-full" [style.background]="poolColors[pool]"></span>
+                {{ pool }}
+              </span>
+            }
           </div>
         </section>
       </div>
@@ -483,12 +462,9 @@ function buildDonutSlices(items: { key: string; label: string; count: number; co
       <!-- Filtered Machine Drill-Down Table -->
       <section [class]="panelCls + ' overflow-hidden'">
         <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4">
-          <div>
-            <h3 class="font-semibold text-slate-900">Machine Utilization Breakdown</h3>
-            <p class="mt-0.5 text-xs text-slate-600">
-              Showing {{ filteredMachines().length }} machines matching active chart filters
-            </p>
-          </div>
+          <h3 class="font-semibold text-slate-900">
+            Machine Utilization Breakdown · {{ filteredMachines().length }}
+          </h3>
           <span class="rounded-full bg-[#f7edf0] px-3 py-1 text-xs font-semibold text-[#6B1D2F]">
             {{ poolFilter() === 'All' ? 'All Pools' : poolFilter() }} · {{ statusFilter() === 'All' ? 'All Statuses' : statusFilter() }}
           </span>
@@ -532,6 +508,9 @@ export class QualityAnalyticsComponent {
   readonly btnCls = BTN_CLS;
   readonly inputCls = INPUT_CLS;
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
 
   readonly poolNames = MACHINE_GROUP_NAMES;
   readonly poolColors = POOL_COLORS;
@@ -832,9 +811,6 @@ export class QualityAnalyticsComponent {
           @if (!visible().length) {
             <p class="p-8 text-center text-sm text-slate-600">No uncompleted patient records match the active filters.</p>
           }
-          <p class="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600">
-            Read-only quality audit view. Only patients whose dialysis session is not yet completed are listed here.
-          </p>
         </section>
       </div>
     }
@@ -848,6 +824,9 @@ export class QualityPatientProfilesComponent {
   readonly selectedId = signal('');
 
   readonly panelCls = PANEL_CLS;
+  readonly toggleGroupCls = TOGGLE_GROUP_CLS;
+  readonly toggleActiveCls = TOGGLE_BTN_ACTIVE_CLS;
+  readonly toggleIdleCls = TOGGLE_BTN_IDLE_CLS;
   readonly inputCls = INPUT_CLS;
 
   readonly activeRecords = computed(() =>
